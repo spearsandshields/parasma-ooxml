@@ -185,6 +185,31 @@ impl MathElement {
             MathElement::Break => "\n".to_string(),
         }
     }
+
+    /// Its arguments, such as a numerator or a cell, in the order the file has
+    /// them.
+    pub fn arguments(&self) -> Vec<&MathZone> {
+        match self {
+            MathElement::Run(_) | MathElement::Break => Vec::new(),
+            MathElement::Fraction(f) => vec![&f.numerator, &f.denominator],
+            MathElement::Radical(r) => vec![&r.degree, &r.base],
+            MathElement::Nary(n) => vec![&n.subscript, &n.superscript, &n.base],
+            MathElement::Subscript(s) | MathElement::Superscript(s) => vec![&s.base, &s.script],
+            MathElement::SubSuperscript(s) => vec![&s.base, &s.subscript, &s.superscript],
+            MathElement::PreScript(p) => vec![&p.subscript, &p.superscript, &p.base],
+            MathElement::Delimiter(d) => d.elements.iter().collect(),
+            MathElement::Matrix(m) => m.rows.iter().flatten().collect(),
+            MathElement::Function(f) => vec![&f.name, &f.argument],
+            MathElement::Accent(a) => vec![&a.base],
+            MathElement::Bar(b) => vec![&b.base],
+            MathElement::Box(b) => vec![&b.content],
+            MathElement::BorderBox(b) => vec![&b.content],
+            MathElement::EquationArray(a) => a.equations.iter().collect(),
+            MathElement::LowerLimit(l) | MathElement::UpperLimit(l) => vec![&l.base, &l.limit],
+            MathElement::GroupChar(g) => vec![&g.base],
+            MathElement::Phantom(p) => vec![&p.content],
+        }
+    }
 }
 
 /// A math text run (`<m:r>`).
@@ -1193,317 +1218,229 @@ pub fn serialize_math_zone(zone: &MathZone) -> String {
 fn serialize_math_element(element: &MathElement, xml: &mut String) {
     match element {
         MathElement::Run(run) => serialize_math_run(run, xml),
-        MathElement::Fraction(f) => {
-            xml.push_str("<m:f>");
-            if let Some(fraction_type) = f.fraction_type {
-                xml.push_str("<m:fPr>");
-                push_property(xml, "type", fraction_type.to_xml_value());
-                xml.push_str("</m:fPr>");
-            }
-            xml.push_str("<m:num>");
-            serialize_math_zone_content(&f.numerator, xml);
-            xml.push_str("</m:num>");
-            xml.push_str("<m:den>");
-            serialize_math_zone_content(&f.denominator, xml);
-            xml.push_str("</m:den>");
-            xml.push_str("</m:f>");
-        }
-        MathElement::Radical(r) => {
-            xml.push_str("<m:rad>");
-            xml.push_str("<m:deg>");
-            serialize_math_zone_content(&r.degree, xml);
-            xml.push_str("</m:deg>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&r.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:rad>");
-        }
-        MathElement::Nary(n) => {
-            xml.push_str("<m:nary>");
-            xml.push_str("<m:naryPr>");
-            if let Some(op) = &n.operator {
-                push_property(xml, "chr", op);
-            }
-            if let Some(location) = n.limit_location {
-                push_property(xml, "limLoc", location.to_xml_value());
-            }
-            for (name, on) in [
-                ("grow", n.grow),
-                ("subHide", n.hide_sub),
-                ("supHide", n.hide_sup),
-            ] {
-                if on {
-                    push_property(xml, name, "1");
-                }
-            }
-            xml.push_str("</m:naryPr>");
-            xml.push_str("<m:sub>");
-            serialize_math_zone_content(&n.subscript, xml);
-            xml.push_str("</m:sub>");
-            xml.push_str("<m:sup>");
-            serialize_math_zone_content(&n.superscript, xml);
-            xml.push_str("</m:sup>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&n.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:nary>");
-        }
-        MathElement::Subscript(s) => {
-            xml.push_str("<m:sSub>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&s.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("<m:sub>");
-            serialize_math_zone_content(&s.script, xml);
-            xml.push_str("</m:sub>");
-            xml.push_str("</m:sSub>");
-        }
-        MathElement::Superscript(s) => {
-            xml.push_str("<m:sSup>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&s.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("<m:sup>");
-            serialize_math_zone_content(&s.script, xml);
-            xml.push_str("</m:sup>");
-            xml.push_str("</m:sSup>");
-        }
-        MathElement::SubSuperscript(s) => {
-            xml.push_str("<m:sSubSup>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&s.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("<m:sub>");
-            serialize_math_zone_content(&s.subscript, xml);
-            xml.push_str("</m:sub>");
-            xml.push_str("<m:sup>");
-            serialize_math_zone_content(&s.superscript, xml);
-            xml.push_str("</m:sup>");
-            xml.push_str("</m:sSubSup>");
-        }
-        MathElement::PreScript(p) => {
-            xml.push_str("<m:sPre>");
-            xml.push_str("<m:sub>");
-            serialize_math_zone_content(&p.subscript, xml);
-            xml.push_str("</m:sub>");
-            xml.push_str("<m:sup>");
-            serialize_math_zone_content(&p.superscript, xml);
-            xml.push_str("</m:sup>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&p.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:sPre>");
-        }
-        MathElement::Delimiter(d) => {
-            xml.push_str("<m:d>");
-            xml.push_str("<m:dPr>");
-            for (name, character) in [
-                ("begChr", &d.begin_char),
-                ("sepChr", &d.separator_char),
-                ("endChr", &d.end_char),
-            ] {
-                if let Some(character) = character {
-                    push_property(xml, name, character);
-                }
-            }
-            xml.push_str("</m:dPr>");
-            for e in &d.elements {
-                xml.push_str("<m:e>");
-                serialize_math_zone_content(e, xml);
-                xml.push_str("</m:e>");
-            }
-            xml.push_str("</m:d>");
-        }
-        MathElement::Matrix(m) => {
-            xml.push_str("<m:m>");
-            serialize_matrix_properties(&m.properties, xml);
-            for row in &m.rows {
-                xml.push_str("<m:mr>");
-                for cell in row {
-                    xml.push_str("<m:e>");
-                    serialize_math_zone_content(cell, xml);
-                    xml.push_str("</m:e>");
-                }
-                xml.push_str("</m:mr>");
-            }
-            xml.push_str("</m:m>");
-        }
-        MathElement::Function(f) => {
-            xml.push_str("<m:func>");
-            xml.push_str("<m:fName>");
-            serialize_math_zone_content(&f.name, xml);
-            xml.push_str("</m:fName>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&f.argument, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:func>");
-        }
-        MathElement::Accent(a) => {
-            xml.push_str("<m:acc>");
-            if let Some(ref chr) = a.character {
-                xml.push_str("<m:accPr><m:chr m:val=\"");
-                xml.push_str(&escape_xml(chr));
-                xml.push_str("\"/></m:accPr>");
-            }
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&a.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:acc>");
-        }
-        MathElement::Bar(b) => {
-            xml.push_str("<m:bar>");
-            if b.position != Some(VerticalPosition::Top) {
-                xml.push_str("<m:barPr><m:pos m:val=\"bot\"/></m:barPr>");
-            }
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&b.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:bar>");
-        }
-        MathElement::Box(b) => {
-            xml.push_str("<m:box>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&b.content, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:box>");
-        }
-        MathElement::BorderBox(b) => {
-            xml.push_str("<m:borderBox>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&b.content, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:borderBox>");
-        }
-        MathElement::EquationArray(ea) => {
-            xml.push_str("<m:eqArr>");
-            serialize_array_properties(&ea.properties, xml);
-            for eq in &ea.equations {
-                xml.push_str("<m:e>");
-                serialize_math_zone_content(eq, xml);
-                xml.push_str("</m:e>");
-            }
-            xml.push_str("</m:eqArr>");
-        }
-        MathElement::LowerLimit(l) => {
-            xml.push_str("<m:limLow>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&l.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("<m:lim>");
-            serialize_math_zone_content(&l.limit, xml);
-            xml.push_str("</m:lim>");
-            xml.push_str("</m:limLow>");
-        }
-        MathElement::UpperLimit(l) => {
-            xml.push_str("<m:limUpp>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&l.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("<m:lim>");
-            serialize_math_zone_content(&l.limit, xml);
-            xml.push_str("</m:lim>");
-            xml.push_str("</m:limUpp>");
-        }
-        MathElement::GroupChar(g) => {
-            xml.push_str("<m:groupChr>");
-            if let Some(ref chr) = g.character {
-                xml.push_str("<m:groupChrPr><m:chr m:val=\"");
-                xml.push_str(&escape_xml(chr));
-                xml.push_str("\"/></m:groupChrPr>");
-            }
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&g.base, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:groupChr>");
-        }
-        MathElement::Phantom(p) => {
-            xml.push_str("<m:phant>");
-            xml.push_str("<m:e>");
-            serialize_math_zone_content(&p.content, xml);
-            xml.push_str("</m:e>");
-            xml.push_str("</m:phant>");
-        }
         MathElement::Break => xml.push_str("<m:r><w:br/></m:r>"),
+        MathElement::Fraction(f) => push_element(xml, "f", |xml| {
+            push_properties(xml, "fPr", |xml| {
+                if let Some(fraction_type) = f.fraction_type {
+                    push_property(xml, "type", fraction_type.to_xml_value());
+                }
+            });
+            push_argument(xml, "num", &f.numerator);
+            push_argument(xml, "den", &f.denominator);
+        }),
+        MathElement::Radical(r) => push_element(xml, "rad", |xml| {
+            push_argument(xml, "deg", &r.degree);
+            push_argument(xml, "e", &r.base);
+        }),
+        MathElement::Nary(n) => push_element(xml, "nary", |xml| {
+            push_properties(xml, "naryPr", |xml| {
+                push_character(xml, "chr", &n.operator);
+                if let Some(location) = n.limit_location {
+                    push_property(xml, "limLoc", location.to_xml_value());
+                }
+                push_flag(xml, "grow", n.grow);
+                push_flag(xml, "subHide", n.hide_sub);
+                push_flag(xml, "supHide", n.hide_sup);
+            });
+            push_argument(xml, "sub", &n.subscript);
+            push_argument(xml, "sup", &n.superscript);
+            push_argument(xml, "e", &n.base);
+        }),
+        MathElement::Subscript(s) => push_element(xml, "sSub", |xml| {
+            push_argument(xml, "e", &s.base);
+            push_argument(xml, "sub", &s.script);
+        }),
+        MathElement::Superscript(s) => push_element(xml, "sSup", |xml| {
+            push_argument(xml, "e", &s.base);
+            push_argument(xml, "sup", &s.script);
+        }),
+        MathElement::SubSuperscript(s) => push_element(xml, "sSubSup", |xml| {
+            push_argument(xml, "e", &s.base);
+            push_argument(xml, "sub", &s.subscript);
+            push_argument(xml, "sup", &s.superscript);
+        }),
+        MathElement::PreScript(p) => push_element(xml, "sPre", |xml| {
+            push_argument(xml, "sub", &p.subscript);
+            push_argument(xml, "sup", &p.superscript);
+            push_argument(xml, "e", &p.base);
+        }),
+        MathElement::Delimiter(d) => push_element(xml, "d", |xml| {
+            push_properties(xml, "dPr", |xml| {
+                push_character(xml, "begChr", &d.begin_char);
+                push_character(xml, "sepChr", &d.separator_char);
+                push_character(xml, "endChr", &d.end_char);
+            });
+            for e in &d.elements {
+                push_argument(xml, "e", e);
+            }
+        }),
+        MathElement::Matrix(m) => push_element(xml, "m", |xml| {
+            push_properties(xml, "mPr", |xml| {
+                push_matrix_properties(xml, &m.properties);
+            });
+            for row in &m.rows {
+                push_element(xml, "mr", |xml| {
+                    for cell in row {
+                        push_argument(xml, "e", cell);
+                    }
+                });
+            }
+        }),
+        MathElement::Function(f) => push_element(xml, "func", |xml| {
+            push_argument(xml, "fName", &f.name);
+            push_argument(xml, "e", &f.argument);
+        }),
+        MathElement::Accent(a) => push_element(xml, "acc", |xml| {
+            push_properties(xml, "accPr", |xml| {
+                push_character(xml, "chr", &a.character);
+            });
+            push_argument(xml, "e", &a.base);
+        }),
+        MathElement::Bar(b) => push_element(xml, "bar", |xml| {
+            push_properties(xml, "barPr", |xml| {
+                if b.position != Some(VerticalPosition::Top) {
+                    push_property(xml, "pos", "bot");
+                }
+            });
+            push_argument(xml, "e", &b.base);
+        }),
+        MathElement::Box(b) => push_element(xml, "box", |xml| {
+            push_argument(xml, "e", &b.content);
+        }),
+        MathElement::BorderBox(b) => push_element(xml, "borderBox", |xml| {
+            push_argument(xml, "e", &b.content);
+        }),
+        MathElement::EquationArray(a) => push_element(xml, "eqArr", |xml| {
+            push_properties(xml, "eqArrPr", |xml| {
+                push_array_properties(xml, &a.properties);
+            });
+            for equation in &a.equations {
+                push_argument(xml, "e", equation);
+            }
+        }),
+        MathElement::LowerLimit(l) => push_element(xml, "limLow", |xml| {
+            push_argument(xml, "e", &l.base);
+            push_argument(xml, "lim", &l.limit);
+        }),
+        MathElement::UpperLimit(l) => push_element(xml, "limUpp", |xml| {
+            push_argument(xml, "e", &l.base);
+            push_argument(xml, "lim", &l.limit);
+        }),
+        MathElement::GroupChar(g) => push_element(xml, "groupChr", |xml| {
+            push_properties(xml, "groupChrPr", |xml| {
+                push_character(xml, "chr", &g.character);
+            });
+            push_argument(xml, "e", &g.base);
+        }),
+        MathElement::Phantom(p) => push_element(xml, "phant", |xml| {
+            push_argument(xml, "e", &p.content);
+        }),
     }
 }
 
-/// Serialize matrix properties.
-fn serialize_matrix_properties(properties: &MatrixProperties, xml: &mut String) {
+/// Write what an `m:mPr` holds.
+fn push_matrix_properties(xml: &mut String, properties: &MatrixProperties) {
     if *properties == MatrixProperties::default() {
         return;
     }
-    xml.push_str("<m:mPr>");
     push_property(xml, "baseJc", properties.base_align.to_xml_value());
-    if properties.hide_placeholders {
-        push_property(xml, "plcHide", "1");
-    }
+    push_flag(xml, "plcHide", properties.hide_placeholders);
     let (rows, columns) = (properties.row_spacing, properties.column_gap);
     push_property(xml, "rSpRule", rows.rule.to_xml_value());
     push_property(xml, "cGpRule", columns.rule.to_xml_value());
     push_property(xml, "rSp", &rows.value.to_string());
     push_property(xml, "cSp", &properties.min_column_width.to_string());
     push_property(xml, "cGp", &columns.value.to_string());
-    if !properties.columns.is_empty() {
-        xml.push_str("<m:mcs>");
+    push_properties(xml, "mcs", |xml| {
         for column in &properties.columns {
             xml.push_str("<m:mc><m:mcPr>");
             push_property(xml, "count", &column.count.to_string());
             push_property(xml, "mcJc", column.align.to_xml_value());
             xml.push_str("</m:mcPr></m:mc>");
         }
-        xml.push_str("</m:mcs>");
-    }
-    xml.push_str("</m:mPr>");
+    });
 }
 
-/// Serialize equation array properties.
-fn serialize_array_properties(properties: &ArrayProperties, xml: &mut String) {
+/// Write what an `m:eqArrPr` holds.
+fn push_array_properties(xml: &mut String, properties: &ArrayProperties) {
     if *properties == ArrayProperties::default() {
         return;
     }
-    xml.push_str("<m:eqArrPr>");
     push_property(xml, "baseJc", properties.base_align.to_xml_value());
-    if properties.max_distribution {
-        push_property(xml, "maxDist", "1");
-    }
-    if properties.object_distribution {
-        push_property(xml, "objDist", "1");
-    }
+    push_flag(xml, "maxDist", properties.max_distribution);
+    push_flag(xml, "objDist", properties.object_distribution);
     push_property(xml, "rSpRule", properties.row_spacing.rule.to_xml_value());
     push_property(xml, "rSp", &properties.row_spacing.value.to_string());
-    xml.push_str("</m:eqArrPr>");
-}
-
-/// Serialize math zone content (elements within a zone).
-fn serialize_math_zone_content(zone: &MathZone, xml: &mut String) {
-    for element in &zone.elements {
-        serialize_math_element(element, xml);
-    }
 }
 
 /// Serialize a math run.
 fn serialize_math_run(run: &MathRun, xml: &mut String) {
-    xml.push_str("<m:r>");
-    if let Some(props) = &run.properties {
-        xml.push_str("<m:rPr>");
-        if props.literal {
-            push_property(xml, "lit", "1");
-        }
-        if props.normal {
-            push_property(xml, "nor", "1");
-        }
-        if let Some(script) = props.script {
-            push_property(xml, "scr", script.to_xml_value());
-        }
-        if let Some(style) = props.style {
-            push_property(xml, "sty", style.to_xml_value());
-        }
-        xml.push_str("</m:rPr>");
+    push_element(xml, "r", |xml| {
+        push_properties(xml, "rPr", |xml| {
+            if let Some(properties) = &run.properties {
+                push_run_properties(xml, properties);
+            }
+        });
+        xml.push_str("<m:t>");
+        xml.push_str(&escape_xml(&run.text));
+        xml.push_str("</m:t>");
+    });
+}
+
+/// Write what an `m:rPr` holds.
+fn push_run_properties(xml: &mut String, properties: &MathRunProperties) {
+    push_flag(xml, "lit", properties.literal);
+    push_flag(xml, "nor", properties.normal);
+    if let Some(script) = properties.script {
+        push_property(xml, "scr", script.to_xml_value());
     }
-    xml.push_str("<m:t>");
-    xml.push_str(&escape_xml(&run.text));
-    xml.push_str("</m:t>");
-    xml.push_str("</m:r>");
+    if let Some(style) = properties.style {
+        push_property(xml, "sty", style.to_xml_value());
+    }
+}
+
+/// Write an element of the math namespace around what `content` writes.
+fn push_element(xml: &mut String, name: &str, content: impl FnOnce(&mut String)) {
+    xml.push_str("<m:");
+    xml.push_str(name);
+    xml.push('>');
+    content(xml);
+    xml.push_str("</m:");
+    xml.push_str(name);
+    xml.push('>');
+}
+
+/// Write an argument such as `m:e` or `m:num`.
+fn push_argument(xml: &mut String, name: &str, zone: &MathZone) {
+    push_element(xml, name, |xml| {
+        for element in &zone.elements {
+            serialize_math_element(element, xml);
+        }
+    });
+}
+
+/// Write an element of properties such as `m:fPr` around those that `content`
+/// writes, or nothing around none.
+fn push_properties(xml: &mut String, name: &str, content: impl FnOnce(&mut String)) {
+    let mut properties = String::new();
+    content(&mut properties);
+    if !properties.is_empty() {
+        push_element(xml, name, |xml| xml.push_str(&properties));
+    }
+}
+
+/// Write an on-off property that is on.
+fn push_flag(xml: &mut String, name: &str, on: bool) {
+    if on {
+        push_property(xml, name, "1");
+    }
+}
+
+/// Write the character a property such as `m:chr` sets.
+fn push_character(xml: &mut String, name: &str, character: &Option<String>) {
+    if let Some(character) = character {
+        push_property(xml, name, character);
+    }
 }
 
 /// Write a property element with its value.
@@ -1847,6 +1784,43 @@ mod tests {
             let properties = runs(run).swap_remove(half).1;
             assert_eq!(properties.unwrap().style, Some(MathStyle::Plain));
         }
+    }
+
+    #[test]
+    fn every_object_gives_its_arguments_in_order() {
+        let arg =
+            |tag: &str, text: &str| format!("<m:{tag}><m:r><m:t>{text}</m:t></m:r></m:{tag}>");
+        for (object_tag, tags) in [
+            ("f", &["num", "den"][..]),
+            ("rad", &["deg", "e"]),
+            ("nary", &["sub", "sup", "e"]),
+            ("sSub", &["e", "sub"]),
+            ("sSup", &["e", "sup"]),
+            ("sSubSup", &["e", "sub", "sup"]),
+            ("sPre", &["sub", "sup", "e"]),
+            ("d", &["e", "e", "e"]),
+            ("func", &["fName", "e"]),
+            ("acc", &["e"]),
+            ("bar", &["e"]),
+            ("box", &["e"]),
+            ("borderBox", &["e"]),
+            ("eqArr", &["e", "e"]),
+            ("limLow", &["e", "lim"]),
+            ("limUpp", &["e", "lim"]),
+            ("groupChr", &["e"]),
+            ("phant", &["e"]),
+        ] {
+            let names: Vec<String> = (0..tags.len()).map(|i| i.to_string()).collect();
+            let args: String = tags.iter().zip(&names).map(|(t, n)| arg(t, n)).collect();
+            let object = object(&format!("<m:{object_tag}>{args}</m:{object_tag}>"));
+            let read: Vec<String> = object.arguments().iter().map(|z| z.text()).collect();
+            assert_eq!(read, names, "{object_tag}");
+        }
+        let row = format!("<m:mr>{}{}</m:mr>", arg("e", "1"), arg("e", "2"));
+        let matrix = object(&format!("<m:m>{row}{row}</m:m>"));
+        let read: Vec<String> = matrix.arguments().iter().map(|z| z.text()).collect();
+        assert_eq!(read, ["1", "2", "1", "2"]);
+        assert!(object("<m:r><m:t>x</m:t></m:r>").arguments().is_empty());
     }
 
     /// `body` is written back as it was read.

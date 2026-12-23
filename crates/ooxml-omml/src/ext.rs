@@ -186,53 +186,12 @@ fn count_operators_in_zone_list(elements: &[MathElement]) -> usize {
 }
 
 fn count_operators(e: &MathElement) -> usize {
-    match e {
-        MathElement::Fraction(f) => {
-            1 + count_operators_in_zone(&f.numerator) + count_operators_in_zone(&f.denominator)
-        }
-        MathElement::Radical(r) => {
-            1 + count_operators_in_zone(&r.base) + count_operators_in_zone(&r.degree)
-        }
-        MathElement::Nary(n) => {
-            1 + count_operators_in_zone(&n.subscript)
-                + count_operators_in_zone(&n.superscript)
-                + count_operators_in_zone(&n.base)
-        }
-        MathElement::Subscript(s) | MathElement::Superscript(s) => {
-            count_operators_in_zone(&s.base) + count_operators_in_zone(&s.script)
-        }
-        MathElement::SubSuperscript(s) => {
-            count_operators_in_zone(&s.base)
-                + count_operators_in_zone(&s.subscript)
-                + count_operators_in_zone(&s.superscript)
-        }
-        MathElement::PreScript(p) => {
-            count_operators_in_zone(&p.base)
-                + count_operators_in_zone(&p.subscript)
-                + count_operators_in_zone(&p.superscript)
-        }
-        MathElement::Delimiter(d) => d.elements.iter().map(count_operators_in_zone).sum(),
-        MathElement::Matrix(m) => m
-            .rows
-            .iter()
-            .flat_map(|row| row.iter())
-            .map(count_operators_in_zone)
-            .sum(),
-        MathElement::Function(f) => {
-            count_operators_in_zone(&f.name) + count_operators_in_zone(&f.argument)
-        }
-        MathElement::Accent(a) => count_operators_in_zone(&a.base),
-        MathElement::Bar(b) => count_operators_in_zone(&b.base),
-        MathElement::Box(b) => count_operators_in_zone(&b.content),
-        MathElement::BorderBox(b) => count_operators_in_zone(&b.content),
-        MathElement::EquationArray(e) => e.equations.iter().map(count_operators_in_zone).sum(),
-        MathElement::LowerLimit(l) | MathElement::UpperLimit(l) => {
-            count_operators_in_zone(&l.base) + count_operators_in_zone(&l.limit)
-        }
-        MathElement::GroupChar(g) => count_operators_in_zone(&g.base),
-        MathElement::Phantom(p) => count_operators_in_zone(&p.content),
-        MathElement::Run(_) | MathElement::Break => 0,
-    }
+    let own = matches!(
+        e,
+        MathElement::Fraction(_) | MathElement::Radical(_) | MathElement::Nary(_)
+    );
+    let arguments = e.arguments().into_iter().map(count_operators_in_zone);
+    usize::from(own) + arguments.sum::<usize>()
 }
 
 fn count_operators_in_zone(zone: &MathZone) -> usize {
