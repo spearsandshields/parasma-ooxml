@@ -96,6 +96,8 @@ pub enum MathElement {
     GroupChar(GroupChar),
     /// Phantom (`m:phant`).
     Phantom(Phantom),
+    /// A line break (`w:br` in an `m:r`, §22.1.2.78).
+    Break,
 }
 
 impl MathElement {
@@ -180,6 +182,7 @@ impl MathElement {
                 g.base.text()
             ),
             MathElement::Phantom(p) => p.content.text(),
+            MathElement::Break => "\n".to_string(),
         }
     }
 }
@@ -200,16 +203,16 @@ pub struct MathRunProperties {
     pub script: Option<MathScript>,
     /// Style (plain, bold, italic, bold-italic).
     pub style: Option<MathStyle>,
-    /// Literal text (no special formatting).
+    /// The characters are literal, never built up into an object (`m:lit`).
     pub literal: bool,
-    /// Normal text (use document formatting).
+    /// Normal text: no math italics and no math spacing (`m:nor`).
     pub normal: bool,
 }
 
 /// Math script types (`m:scr`).
 ///
 /// Controls the mathematical alphabet used for a run's characters.
-/// Defined in ECMA-376 §22.1.2.87 (ST_Script).
+/// Defined in ECMA-376 §22.1.2.94 and §22.1.3.9 (ST_Script).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathScript {
     /// Serif (roman) alphabet — the default mathematical alphabet.
@@ -226,10 +229,23 @@ pub enum MathScript {
     Monospace,
 }
 
+impl MathScript {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            MathScript::Roman => "roman",
+            MathScript::Script => "script",
+            MathScript::Fraktur => "fraktur",
+            MathScript::DoubleStruck => "double-struck",
+            MathScript::SansSerif => "sans-serif",
+            MathScript::Monospace => "monospace",
+        }
+    }
+}
+
 /// Math text styles (`m:sty`).
 ///
 /// Controls whether characters in a run are rendered plain, bold, italic, or bold-italic.
-/// Defined in ECMA-376 §22.1.2.90 (ST_Style).
+/// Defined in ECMA-376 §22.1.2.111 and §22.1.3.12 (ST_Style).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathStyle {
     /// Plain (upright, not bold) — value `"p"`.
@@ -240,6 +256,17 @@ pub enum MathStyle {
     Italic,
     /// Bold italic — value `"bi"`.
     BoldItalic,
+}
+
+impl MathStyle {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            MathStyle::Plain => "p",
+            MathStyle::Bold => "b",
+            MathStyle::Italic => "i",
+            MathStyle::BoldItalic => "bi",
+        }
+    }
 }
 
 /// A fraction (`<m:f>`).
@@ -500,6 +527,35 @@ impl Child<'_> {
             .map(|a| unescape(&String::from_utf8_lossy(&a.value)).into_owned())
     }
 
+    /// Whether an on-off property is on: without a value it is (§22.9.2.7).
+    fn on(&self) -> bool {
+        !matches!(self.val().as_deref(), Some("0" | "false" | "off"))
+    }
+
+    /// `m:scr`, `roman` without a value (§22.1.2.94).
+    fn script(&self) -> Option<MathScript> {
+        Some(match self.val().as_deref().unwrap_or("roman") {
+            "roman" => MathScript::Roman,
+            "script" => MathScript::Script,
+            "fraktur" => MathScript::Fraktur,
+            "double-struck" => MathScript::DoubleStruck,
+            "sans-serif" => MathScript::SansSerif,
+            "monospace" => MathScript::Monospace,
+            _ => return None,
+        })
+    }
+
+    /// `m:sty`, `i` without a value (§22.1.2.111).
+    fn style(&self) -> Option<MathStyle> {
+        Some(match self.val().as_deref().unwrap_or("i") {
+            "p" => MathStyle::Plain,
+            "b" => MathStyle::Bold,
+            "i" => MathStyle::Italic,
+            "bi" => MathStyle::BoldItalic,
+            _ => return None,
+        })
+    }
+
     /// The character a property such as `m:chr` or `m:begChr` sets. Without a
     /// value it sets none (§22.1.2.10, §22.1.2.20, §22.1.2.33, §22.1.2.95),
     /// which is not the default an absent property leaves.
@@ -613,7 +669,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
     /// Adds to `out` what `child` is, if it is a run or a math object.
     fn element(&mut self, child: &Child, out: &mut Vec<MathElement>) -> Result<()> {
         out.push(match child.name() {
-            b"r" => MathElement::Run(self.run(child)?),
+            b"r" => return self.run(child, out),
             b"f" => MathElement::Fraction(self.fraction(child)?),
             b"rad" => MathElement::Radical(self.radical(child)?),
             b"nary" => MathElement::Nary(self.nary(child)?),
@@ -649,15 +705,36 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         Ok(())
     }
 
-    fn run(&mut self, parent: &Child) -> Result<MathRun> {
-        let mut run = MathRun::default();
+    /// Adds a run's text to `out`. A `w:br` splits the run around a break.
+    fn run(&mut self, parent: &Child, out: &mut Vec<MathElement>) -> Result<()> {
+        let mut text = String::new();
+        let mut properties: Option<MathRunProperties> = None;
+        let mut broken = false;
         self.children(parent, &mut |math, child| {
-            if child.name() == b"t" {
-                run.text.push_str(&math.text(child)?);
+            match child.name() {
+                b"t" | b"w:t" => text.push_str(&math.text(child)?),
+                b"w:br" => {
+                    if !text.is_empty() {
+                        out.push(MathElement::Run(MathRun {
+                            text: std::mem::take(&mut text),
+                            properties: properties.clone(),
+                        }));
+                    }
+                    out.push(MathElement::Break);
+                    broken = true;
+                }
+                b"scr" => properties.get_or_insert_default().script = child.script(),
+                b"sty" => properties.get_or_insert_default().style = child.style(),
+                b"lit" => properties.get_or_insert_default().literal = child.on(),
+                b"nor" => properties.get_or_insert_default().normal = child.on(),
+                _ => {}
             }
             Ok(())
         })?;
-        Ok(run)
+        if !text.is_empty() || !broken {
+            out.push(MathElement::Run(MathRun { text, properties }));
+        }
+        Ok(())
     }
 
     /// The `m:e` of an object that has no other part.
@@ -1086,6 +1163,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             xml.push_str("</m:e>");
             xml.push_str("</m:phant>");
         }
+        MathElement::Break => xml.push_str("<m:r><w:br/></m:r>"),
     }
 }
 
@@ -1099,24 +1177,35 @@ fn serialize_math_zone_content(zone: &MathZone, xml: &mut String) {
 /// Serialize a math run.
 fn serialize_math_run(run: &MathRun, xml: &mut String) {
     xml.push_str("<m:r>");
-    if let Some(ref props) = run.properties
-        && let Some(style) = props.style
-    {
+    if let Some(props) = &run.properties {
         xml.push_str("<m:rPr>");
-        xml.push_str("<m:sty m:val=\"");
-        xml.push_str(match style {
-            MathStyle::Plain => "p",
-            MathStyle::Bold => "b",
-            MathStyle::Italic => "i",
-            MathStyle::BoldItalic => "bi",
-        });
-        xml.push_str("\"/>");
+        if props.literal {
+            push_property(xml, "lit", "1");
+        }
+        if props.normal {
+            push_property(xml, "nor", "1");
+        }
+        if let Some(script) = props.script {
+            push_property(xml, "scr", script.to_xml_value());
+        }
+        if let Some(style) = props.style {
+            push_property(xml, "sty", style.to_xml_value());
+        }
         xml.push_str("</m:rPr>");
     }
     xml.push_str("<m:t>");
     xml.push_str(&escape_xml(&run.text));
     xml.push_str("</m:t>");
     xml.push_str("</m:r>");
+}
+
+/// Write a property element with its value.
+fn push_property(xml: &mut String, name: &str, val: &str) {
+    xml.push_str("<m:");
+    xml.push_str(name);
+    xml.push_str(" m:val=\"");
+    xml.push_str(&escape_xml(val));
+    xml.push_str("\"/>");
 }
 
 /// Escape special XML characters.
@@ -1368,6 +1457,109 @@ mod tests {
             "(a\u{2502}b)"
         );
         assert_eq!(object("<m:nary><m:e/></m:nary>").text(), "\u{222B}[,]()");
+    }
+
+    fn runs(body: &str) -> Vec<(String, Option<MathRunProperties>)> {
+        elements(body)
+            .into_iter()
+            .map(|e| match e {
+                MathElement::Run(run) => (run.text, run.properties),
+                MathElement::Break => ("BREAK".to_string(), None),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_run_keeps_its_properties() {
+        let properties = |xml: &str| {
+            let run = format!("<m:r><m:rPr>{xml}</m:rPr><m:t>x</m:t></m:r>");
+            runs(&run).remove(0).1.unwrap_or_default()
+        };
+        for (val, style) in [
+            ("p", MathStyle::Plain),
+            ("b", MathStyle::Bold),
+            ("i", MathStyle::Italic),
+            ("bi", MathStyle::BoldItalic),
+        ] {
+            assert_eq!(
+                properties(&format!(r#"<m:sty m:val="{val}"/>"#)).style,
+                Some(style)
+            );
+        }
+        for (val, script) in [
+            ("roman", MathScript::Roman),
+            ("script", MathScript::Script),
+            ("fraktur", MathScript::Fraktur),
+            ("double-struck", MathScript::DoubleStruck),
+            ("sans-serif", MathScript::SansSerif),
+            ("monospace", MathScript::Monospace),
+        ] {
+            assert_eq!(
+                properties(&format!(r#"<m:scr m:val="{val}"/>"#)).script,
+                Some(script)
+            );
+        }
+        // Present without a value, and with a value the format does not have.
+        assert_eq!(properties("<m:sty/>").style, Some(MathStyle::Italic));
+        assert_eq!(properties("<m:scr/>").script, Some(MathScript::Roman));
+        assert_eq!(
+            properties(r#"<m:sty m:val="x"/><m:scr m:val="x"/>"#).style,
+            None
+        );
+        for (xml, on) in [
+            ("", false),
+            ("<m:nor/><m:lit/>", true),
+            (r#"<m:nor m:val="on"/><m:lit m:val="1"/>"#, true),
+            (r#"<m:nor m:val="off"/><m:lit m:val="0"/>"#, false),
+        ] {
+            assert_eq!(
+                (properties(xml).normal, properties(xml).literal),
+                (on, on),
+                "{xml}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_word_run_property_is_not_a_math_one() {
+        let run = runs("<m:r><w:rPr><w:b/><w:sty/><w:nor/></w:rPr><m:t>x</m:t></m:r>");
+        assert!(run[0].1.is_none());
+    }
+
+    #[test]
+    fn a_math_run_holds_word_text_and_breaks() {
+        let texts = |xml: &str| -> Vec<String> { runs(xml).into_iter().map(|r| r.0).collect() };
+        assert_eq!(texts("<m:r><w:t>a&lt;</w:t><m:t>b</m:t></m:r>"), ["a<b"]);
+        assert_eq!(texts("<m:r><w:br/></m:r>"), ["BREAK"]);
+        let run =
+            r#"<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>a</m:t><w:br></w:br><m:t>b</m:t></m:r>"#;
+        assert_eq!(texts(run), ["a", "BREAK", "b"]);
+        // Both halves are the same run.
+        for half in [0, 2] {
+            let properties = runs(run).swap_remove(half).1;
+            assert_eq!(properties.unwrap().style, Some(MathStyle::Plain));
+        }
+    }
+
+    /// `body` is written back as it was read.
+    fn round_trips(body: &str) {
+        let zone = MathZone {
+            elements: elements(body),
+        };
+        assert_eq!(
+            serialize_math_zone(&zone),
+            format!("<m:oMath>{body}</m:oMath>")
+        );
+    }
+
+    #[test]
+    fn a_run_is_written_as_it_was_read() {
+        round_trips(concat!(
+            r#"<m:r><m:rPr><m:lit m:val="1"/><m:nor m:val="1"/></m:rPr><m:t>a&lt;b</m:t></m:r>"#,
+            r#"<m:r><w:br/></m:r>"#,
+            r#"<m:r><m:rPr><m:scr m:val="fraktur"/><m:sty m:val="b"/></m:rPr><m:t>F</m:t></m:r>"#,
+        ));
     }
 
     #[test]

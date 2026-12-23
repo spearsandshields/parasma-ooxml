@@ -231,7 +231,7 @@ fn count_operators(e: &MathElement) -> usize {
         }
         MathElement::GroupChar(g) => count_operators_in_zone(&g.base),
         MathElement::Phantom(p) => count_operators_in_zone(&p.content),
-        MathElement::Run(_) => 0,
+        MathElement::Run(_) | MathElement::Break => 0,
     }
 }
 
