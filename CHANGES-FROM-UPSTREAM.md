@@ -39,6 +39,14 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   hidden limits of an n-ary operator, and the properties of equation arrays and matrices. A math
   run also holds Word's `w:t`, and its `w:br` is the new `MathElement::Break` (`feat(omml)`). The
   serializer writes all of them.
+- The math reader fills the properties of the remaining objects: a hidden degree, the position of a
+  bar and a group character, the edges and strikes of a border box, what a box and a phantom are,
+  and whether a delimiter grows and by which shape. A run also has its manual break and its
+  alignment point (`feat(omml)`).
+- Math keeps Word's own formatting (`feat(omml)`). `MathRun::word_properties` is the `w:rPr` of a
+  run and `control` that of an object's `m:ctrlPr`, each as the raw element, which
+  `parse_as::<RunProperties>()` reads. `MathElement::control()` and `MathElement::arguments()` reach
+  them and the math an object holds without a match on its kind.
 
 ## Build and fixtures
 
