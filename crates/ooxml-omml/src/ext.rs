@@ -506,7 +506,7 @@ mod tests {
             superscript: zone(vec![run("n")]),
             base: zone(vec![run("x")]),
             limit_location: Some(LimitLocation::UnderOver),
-            grow: false,
+            ..Nary::default()
         };
         assert_eq!(n.lower_limit().elements.len(), 1);
         assert_eq!(n.upper_limit().elements.len(), 1);

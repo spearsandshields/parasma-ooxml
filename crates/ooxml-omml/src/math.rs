@@ -293,6 +293,17 @@ pub enum FractionType {
     NoBar,
 }
 
+impl FractionType {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            FractionType::Bar => "bar",
+            FractionType::Skewed => "skw",
+            FractionType::Linear => "lin",
+            FractionType::NoBar => "noBar",
+        }
+    }
+}
+
 /// A radical/root (`<m:rad>`).
 #[derive(Debug, Clone, Default)]
 pub struct Radical {
@@ -319,6 +330,10 @@ pub struct Nary {
     pub limit_location: Option<LimitLocation>,
     /// Whether operator grows with content.
     pub grow: bool,
+    /// Whether the subscript is hidden (`m:subHide`).
+    pub hide_sub: bool,
+    /// Whether the superscript is hidden (`m:supHide`).
+    pub hide_sup: bool,
 }
 
 /// Limit location for n-ary operators.
@@ -328,6 +343,15 @@ pub enum LimitLocation {
     UnderOver,
     /// Subscript and superscript.
     SubSup,
+}
+
+impl LimitLocation {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            LimitLocation::UnderOver => "undOvr",
+            LimitLocation::SubSup => "subSup",
+        }
+    }
 }
 
 /// A script (subscript or superscript).
@@ -381,6 +405,118 @@ pub struct Delimiter {
 pub struct Matrix {
     /// Rows of the matrix.
     pub rows: Vec<Vec<MathZone>>,
+    /// Matrix properties.
+    pub properties: MatrixProperties,
+}
+
+/// Matrix properties (`<m:mPr>`, §22.1.2.68).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MatrixProperties {
+    /// Which row the text around the matrix lines up with (`m:baseJc`).
+    pub base_align: BaseAlign,
+    /// Whether an empty cell shows no placeholder (`m:plcHide`).
+    pub hide_placeholders: bool,
+    /// Spacing between rows (`m:rSpRule`, `m:rSp`).
+    pub row_spacing: Spacing,
+    /// Gap between columns (`m:cGpRule`, `m:cGp`).
+    pub column_gap: Spacing,
+    /// The least width of a column, in twips (`m:cSp`).
+    pub min_column_width: u32,
+    /// Properties of the columns, from the first on (`m:mcs`).
+    pub columns: Vec<MatrixColumns>,
+}
+
+/// Properties shared by adjacent columns of a matrix (`<m:mc>`, §22.1.2.64).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatrixColumns {
+    /// How many columns they apply to, 1 to 255 (`m:count`).
+    pub count: u8,
+    /// How the cells of a column align (`m:mcJc`).
+    pub align: ColumnAlign,
+}
+
+/// What the text around a matrix or an equation array lines up with
+/// (`m:baseJc`, §22.1.2.9).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BaseAlign {
+    /// The first row.
+    Top,
+    /// The middle of the object.
+    #[default]
+    Center,
+    /// The last row.
+    Bottom,
+}
+
+impl BaseAlign {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            BaseAlign::Top => "top",
+            BaseAlign::Center => "center",
+            BaseAlign::Bottom => "bottom",
+        }
+    }
+}
+
+/// How the cells of a matrix column align (`m:mcJc`, §22.1.2.65).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ColumnAlign {
+    /// To the left.
+    Left,
+    /// Centered.
+    #[default]
+    Center,
+    /// To the right.
+    Right,
+}
+
+impl ColumnAlign {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            ColumnAlign::Left => "left",
+            ColumnAlign::Center => "center",
+            ColumnAlign::Right => "right",
+        }
+    }
+}
+
+/// Spacing between the rows of an array or a matrix, or the columns of a
+/// matrix.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spacing {
+    /// How the spacing is given.
+    pub rule: SpacingRule,
+    /// The amount (`m:rSp`, `m:cGp`). Only the rules `Exactly` and `Multiple`
+    /// use it, each in its own unit (§22.1.2.18, §22.1.2.92).
+    pub value: u32,
+}
+
+/// A spacing rule (`m:rSpRule`, `m:cGpRule`, §22.1.3.11).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SpacingRule {
+    /// Single spacing — value `0`.
+    #[default]
+    Single,
+    /// One and a half — value `1`.
+    OneAndHalf,
+    /// Double — value `2`.
+    Double,
+    /// The amount itself — value `3`.
+    Exactly,
+    /// The amount times a unit of spacing — value `4`.
+    Multiple,
+}
+
+impl SpacingRule {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            SpacingRule::Single => "0",
+            SpacingRule::OneAndHalf => "1",
+            SpacingRule::Double => "2",
+            SpacingRule::Exactly => "3",
+            SpacingRule::Multiple => "4",
+        }
+    }
 }
 
 /// A function application (`<m:func>`).
@@ -443,8 +579,25 @@ pub struct BorderBox {
 /// An equation array (`<m:eqArr>`).
 #[derive(Debug, Clone, Default)]
 pub struct EquationArray {
-    /// Equations in the array.
+    /// Equations in the array. An `&` in their text is a mark, not a
+    /// character: odd ones align the rows and even ones are where space goes
+    /// (§22.1.2.34).
     pub equations: Vec<MathZone>,
+    /// Array properties.
+    pub properties: ArrayProperties,
+}
+
+/// Equation array properties (`<m:eqArrPr>`, §22.1.2.35).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArrayProperties {
+    /// Which row the text around the array lines up with (`m:baseJc`).
+    pub base_align: BaseAlign,
+    /// Whether the array spreads to the width of its container (`m:maxDist`).
+    pub max_distribution: bool,
+    /// Whether the contents spread to the width of the array (`m:objDist`).
+    pub object_distribution: bool,
+    /// Spacing between rows (`m:rSpRule`, `m:rSp`).
+    pub row_spacing: Spacing,
 }
 
 /// A limit expression (`<m:limLow>` or `<m:limUpp>`).
@@ -530,6 +683,60 @@ impl Child<'_> {
     /// Whether an on-off property is on: without a value it is (§22.9.2.7).
     fn on(&self) -> bool {
         !matches!(self.val().as_deref(), Some("0" | "false" | "off"))
+    }
+
+    /// An `ST_UnSignedInteger`, 0 without a value.
+    fn number(&self) -> u32 {
+        self.val().and_then(|v| v.parse().ok()).unwrap_or(0)
+    }
+
+    /// `m:type`, `bar` without a value (§22.1.2.118).
+    fn fraction_type(&self) -> Option<FractionType> {
+        Some(match self.val().as_deref().unwrap_or("bar") {
+            "bar" => FractionType::Bar,
+            "skw" => FractionType::Skewed,
+            "lin" => FractionType::Linear,
+            "noBar" => FractionType::NoBar,
+            _ => return None,
+        })
+    }
+
+    /// `m:limLoc`, `undOvr` without a value (§22.1.2.53).
+    fn limit_location(&self) -> Option<LimitLocation> {
+        Some(match self.val().as_deref().unwrap_or("undOvr") {
+            "undOvr" => LimitLocation::UnderOver,
+            "subSup" => LimitLocation::SubSup,
+            _ => return None,
+        })
+    }
+
+    /// `m:baseJc`. Office writes `bot` for the schema's `bottom`.
+    fn base_align(&self) -> BaseAlign {
+        match self.val().as_deref() {
+            Some("top") => BaseAlign::Top,
+            Some("bottom" | "bot") => BaseAlign::Bottom,
+            _ => BaseAlign::Center,
+        }
+    }
+
+    /// `m:mcJc`.
+    fn column_align(&self) -> ColumnAlign {
+        match self.val().as_deref() {
+            Some("left") => ColumnAlign::Left,
+            Some("right") => ColumnAlign::Right,
+            _ => ColumnAlign::Center,
+        }
+    }
+
+    /// `m:rSpRule` or `m:cGpRule`.
+    fn spacing_rule(&self) -> SpacingRule {
+        match self.number() {
+            1 => SpacingRule::OneAndHalf,
+            2 => SpacingRule::Double,
+            3 => SpacingRule::Exactly,
+            4 => SpacingRule::Multiple,
+            _ => SpacingRule::Single,
+        }
     }
 
     /// `m:scr`, `roman` without a value (§22.1.2.94).
@@ -755,6 +962,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             match child.name() {
                 b"num" => fraction.numerator = math.arg(child)?,
                 b"den" => fraction.denominator = math.arg(child)?,
+                b"type" => fraction.fraction_type = child.fraction_type(),
                 _ => {}
             }
             Ok(())
@@ -783,6 +991,10 @@ impl<'r, R: BufRead> MathReader<'r, R> {
                 b"sub" => nary.subscript = math.arg(child)?,
                 b"sup" => nary.superscript = math.arg(child)?,
                 b"chr" => nary.operator = child.character(),
+                b"limLoc" => nary.limit_location = child.limit_location(),
+                b"grow" => nary.grow = child.on(),
+                b"subHide" => nary.hide_sub = child.on(),
+                b"supHide" => nary.hide_sup = child.on(),
                 _ => {}
             }
             Ok(())
@@ -849,16 +1061,41 @@ impl<'r, R: BufRead> MathReader<'r, R> {
 
     fn matrix(&mut self, parent: &Child) -> Result<Matrix> {
         let mut matrix = Matrix::default();
+        let properties = &mut matrix.properties;
         self.children(parent, &mut |math, child| {
-            if child.name() == b"mr" {
-                let mut row = Vec::new();
-                math.children(child, &mut |math, cell| {
-                    if cell.name() == b"e" {
-                        row.push(math.arg(cell)?);
+            match child.name() {
+                b"mr" => {
+                    let mut row = Vec::new();
+                    math.children(child, &mut |math, cell| {
+                        if cell.name() == b"e" {
+                            row.push(math.arg(cell)?);
+                        }
+                        Ok(())
+                    })?;
+                    matrix.rows.push(row);
+                }
+                b"baseJc" => properties.base_align = child.base_align(),
+                b"plcHide" => properties.hide_placeholders = child.on(),
+                b"rSpRule" => properties.row_spacing.rule = child.spacing_rule(),
+                b"rSp" => properties.row_spacing.value = child.number(),
+                b"cGpRule" => properties.column_gap.rule = child.spacing_rule(),
+                b"cGp" => properties.column_gap.value = child.number(),
+                b"cSp" => properties.min_column_width = child.number(),
+                b"mc" => properties.columns.push(MatrixColumns {
+                    count: 1,
+                    align: ColumnAlign::Center,
+                }),
+                b"count" => {
+                    if let Some(columns) = properties.columns.last_mut() {
+                        columns.count = child.number().clamp(1, 255) as u8;
                     }
-                    Ok(())
-                })?;
-                matrix.rows.push(row);
+                }
+                b"mcJc" => {
+                    if let Some(columns) = properties.columns.last_mut() {
+                        columns.align = child.column_align();
+                    }
+                }
+                _ => {}
             }
             Ok(())
         })?;
@@ -893,9 +1130,16 @@ impl<'r, R: BufRead> MathReader<'r, R> {
 
     fn equation_array(&mut self, parent: &Child) -> Result<EquationArray> {
         let mut array = EquationArray::default();
+        let properties = &mut array.properties;
         self.children(parent, &mut |math, child| {
-            if child.name() == b"e" {
-                array.equations.push(math.arg(child)?);
+            match child.name() {
+                b"e" => array.equations.push(math.arg(child)?),
+                b"baseJc" => properties.base_align = child.base_align(),
+                b"maxDist" => properties.max_distribution = child.on(),
+                b"objDist" => properties.object_distribution = child.on(),
+                b"rSpRule" => properties.row_spacing.rule = child.spacing_rule(),
+                b"rSp" => properties.row_spacing.value = child.number(),
+                _ => {}
             }
             Ok(())
         })?;
@@ -951,6 +1195,11 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         MathElement::Run(run) => serialize_math_run(run, xml),
         MathElement::Fraction(f) => {
             xml.push_str("<m:f>");
+            if let Some(fraction_type) = f.fraction_type {
+                xml.push_str("<m:fPr>");
+                push_property(xml, "type", fraction_type.to_xml_value());
+                xml.push_str("</m:fPr>");
+            }
             xml.push_str("<m:num>");
             serialize_math_zone_content(&f.numerator, xml);
             xml.push_str("</m:num>");
@@ -971,11 +1220,23 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }
         MathElement::Nary(n) => {
             xml.push_str("<m:nary>");
-            if let Some(ref op) = n.operator {
-                xml.push_str("<m:naryPr><m:chr m:val=\"");
-                xml.push_str(&escape_xml(op));
-                xml.push_str("\"/></m:naryPr>");
+            xml.push_str("<m:naryPr>");
+            if let Some(op) = &n.operator {
+                push_property(xml, "chr", op);
             }
+            if let Some(location) = n.limit_location {
+                push_property(xml, "limLoc", location.to_xml_value());
+            }
+            for (name, on) in [
+                ("grow", n.grow),
+                ("subHide", n.hide_sub),
+                ("supHide", n.hide_sup),
+            ] {
+                if on {
+                    push_property(xml, name, "1");
+                }
+            }
+            xml.push_str("</m:naryPr>");
             xml.push_str("<m:sub>");
             serialize_math_zone_content(&n.subscript, xml);
             xml.push_str("</m:sub>");
@@ -1035,20 +1296,17 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }
         MathElement::Delimiter(d) => {
             xml.push_str("<m:d>");
-            if d.begin_char.as_deref() != Some("(") || d.end_char.as_deref() != Some(")") {
-                xml.push_str("<m:dPr>");
-                if let Some(ref beg) = d.begin_char {
-                    xml.push_str("<m:begChr m:val=\"");
-                    xml.push_str(&escape_xml(beg));
-                    xml.push_str("\"/>");
+            xml.push_str("<m:dPr>");
+            for (name, character) in [
+                ("begChr", &d.begin_char),
+                ("sepChr", &d.separator_char),
+                ("endChr", &d.end_char),
+            ] {
+                if let Some(character) = character {
+                    push_property(xml, name, character);
                 }
-                if let Some(ref end) = d.end_char {
-                    xml.push_str("<m:endChr m:val=\"");
-                    xml.push_str(&escape_xml(end));
-                    xml.push_str("\"/>");
-                }
-                xml.push_str("</m:dPr>");
             }
+            xml.push_str("</m:dPr>");
             for e in &d.elements {
                 xml.push_str("<m:e>");
                 serialize_math_zone_content(e, xml);
@@ -1058,6 +1316,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }
         MathElement::Matrix(m) => {
             xml.push_str("<m:m>");
+            serialize_matrix_properties(&m.properties, xml);
             for row in &m.rows {
                 xml.push_str("<m:mr>");
                 for cell in row {
@@ -1117,6 +1376,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }
         MathElement::EquationArray(ea) => {
             xml.push_str("<m:eqArr>");
+            serialize_array_properties(&ea.properties, xml);
             for eq in &ea.equations {
                 xml.push_str("<m:e>");
                 serialize_math_zone_content(eq, xml);
@@ -1165,6 +1425,53 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }
         MathElement::Break => xml.push_str("<m:r><w:br/></m:r>"),
     }
+}
+
+/// Serialize matrix properties.
+fn serialize_matrix_properties(properties: &MatrixProperties, xml: &mut String) {
+    if *properties == MatrixProperties::default() {
+        return;
+    }
+    xml.push_str("<m:mPr>");
+    push_property(xml, "baseJc", properties.base_align.to_xml_value());
+    if properties.hide_placeholders {
+        push_property(xml, "plcHide", "1");
+    }
+    let (rows, columns) = (properties.row_spacing, properties.column_gap);
+    push_property(xml, "rSpRule", rows.rule.to_xml_value());
+    push_property(xml, "cGpRule", columns.rule.to_xml_value());
+    push_property(xml, "rSp", &rows.value.to_string());
+    push_property(xml, "cSp", &properties.min_column_width.to_string());
+    push_property(xml, "cGp", &columns.value.to_string());
+    if !properties.columns.is_empty() {
+        xml.push_str("<m:mcs>");
+        for column in &properties.columns {
+            xml.push_str("<m:mc><m:mcPr>");
+            push_property(xml, "count", &column.count.to_string());
+            push_property(xml, "mcJc", column.align.to_xml_value());
+            xml.push_str("</m:mcPr></m:mc>");
+        }
+        xml.push_str("</m:mcs>");
+    }
+    xml.push_str("</m:mPr>");
+}
+
+/// Serialize equation array properties.
+fn serialize_array_properties(properties: &ArrayProperties, xml: &mut String) {
+    if *properties == ArrayProperties::default() {
+        return;
+    }
+    xml.push_str("<m:eqArrPr>");
+    push_property(xml, "baseJc", properties.base_align.to_xml_value());
+    if properties.max_distribution {
+        push_property(xml, "maxDist", "1");
+    }
+    if properties.object_distribution {
+        push_property(xml, "objDist", "1");
+    }
+    push_property(xml, "rSpRule", properties.row_spacing.rule.to_xml_value());
+    push_property(xml, "rSp", &properties.row_spacing.value.to_string());
+    xml.push_str("</m:eqArrPr>");
 }
 
 /// Serialize math zone content (elements within a zone).
@@ -1559,6 +1866,196 @@ mod tests {
             r#"<m:r><m:rPr><m:lit m:val="1"/><m:nor m:val="1"/></m:rPr><m:t>a&lt;b</m:t></m:r>"#,
             r#"<m:r><w:br/></m:r>"#,
             r#"<m:r><m:rPr><m:scr m:val="fraktur"/><m:sty m:val="b"/></m:rPr><m:t>F</m:t></m:r>"#,
+        ));
+    }
+
+    #[test]
+    fn a_fraction_keeps_its_type() {
+        let fraction_type = |xml: &str| match object(&format!("<m:f><m:fPr>{xml}</m:fPr></m:f>")) {
+            MathElement::Fraction(f) => f.fraction_type,
+            other => panic!("{other:?}"),
+        };
+        for (xml, expected) in [
+            ("", None),
+            ("<m:type/>", Some(FractionType::Bar)),
+            (r#"<m:type m:val="bar"/>"#, Some(FractionType::Bar)),
+            (r#"<m:type m:val="skw"/>"#, Some(FractionType::Skewed)),
+            (r#"<m:type m:val="lin"/>"#, Some(FractionType::Linear)),
+            (r#"<m:type m:val="noBar"/>"#, Some(FractionType::NoBar)),
+            (r#"<m:type m:val="x"/>"#, None),
+        ] {
+            assert_eq!(fraction_type(xml), expected, "{xml}");
+        }
+    }
+
+    #[test]
+    fn an_nary_operator_keeps_its_properties() {
+        let nary = |xml: &str| match object(&format!("<m:nary><m:naryPr>{xml}</m:naryPr></m:nary>"))
+        {
+            MathElement::Nary(n) => n,
+            other => panic!("{other:?}"),
+        };
+        for (xml, expected) in [
+            ("", None),
+            ("<m:limLoc/>", Some(LimitLocation::UnderOver)),
+            (
+                r#"<m:limLoc m:val="undOvr"/>"#,
+                Some(LimitLocation::UnderOver),
+            ),
+            (r#"<m:limLoc m:val="subSup"/>"#, Some(LimitLocation::SubSup)),
+        ] {
+            assert_eq!(nary(xml).limit_location, expected, "{xml}");
+        }
+        for (xml, on) in [
+            ("", false),
+            ("<m:grow/><m:subHide/><m:supHide/>", true),
+            (
+                r#"<m:grow m:val="on"/><m:subHide m:val="1"/><m:supHide m:val="true"/>"#,
+                true,
+            ),
+            (
+                r#"<m:grow m:val="off"/><m:subHide m:val="0"/><m:supHide m:val="false"/>"#,
+                false,
+            ),
+        ] {
+            let n = nary(xml);
+            assert_eq!((n.grow, n.hide_sub, n.hide_sup), (on, on, on), "{xml}");
+        }
+    }
+
+    fn array(properties: &str) -> ArrayProperties {
+        let xml = format!("<m:eqArr><m:eqArrPr>{properties}</m:eqArrPr><m:e/></m:eqArr>");
+        match object(&xml) {
+            MathElement::EquationArray(a) => a.properties,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn matrix(properties: &str) -> MatrixProperties {
+        let xml = format!("<m:m><m:mPr>{properties}</m:mPr><m:mr><m:e/></m:mr></m:m>");
+        match object(&xml) {
+            MathElement::Matrix(m) => m.properties,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_array_keeps_its_properties_and_marks() {
+        assert_eq!(array(""), ArrayProperties::default());
+        assert_eq!(
+            array(
+                r#"<m:baseJc m:val="top"/><m:maxDist/><m:objDist m:val="1"/>
+                   <m:rSpRule m:val="4"/><m:rSp m:val="3"/>"#
+            ),
+            ArrayProperties {
+                base_align: BaseAlign::Top,
+                max_distribution: true,
+                object_distribution: true,
+                row_spacing: Spacing {
+                    rule: SpacingRule::Multiple,
+                    value: 3
+                },
+            }
+        );
+        for val in ["bottom", "bot"] {
+            let xml = format!(r#"<m:baseJc m:val="{val}"/>"#);
+            assert_eq!(array(&xml).base_align, BaseAlign::Bottom);
+        }
+        let row = object("<m:eqArr><m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e></m:eqArr>");
+        assert_eq!(row.text(), "a&=b");
+    }
+
+    #[test]
+    fn a_spacing_value_out_of_range_is_the_default() {
+        for (rule, expected) in [
+            ("0", SpacingRule::Single),
+            ("1", SpacingRule::OneAndHalf),
+            ("2", SpacingRule::Double),
+            ("3", SpacingRule::Exactly),
+            ("4", SpacingRule::Multiple),
+            ("5", SpacingRule::Single),
+            ("-1", SpacingRule::Single),
+            ("99999999999", SpacingRule::Single),
+        ] {
+            let xml = format!(r#"<m:rSpRule m:val="{rule}"/>"#);
+            assert_eq!(array(&xml).row_spacing.rule, expected, "{rule}");
+        }
+        for (value, expected) in [("720", 720), ("-20", 0), ("99999999999", 0), ("1.5", 0)] {
+            let xml = format!(r#"<m:rSp m:val="{value}"/>"#);
+            assert_eq!(array(&xml).row_spacing.value, expected, "{value}");
+        }
+    }
+
+    #[test]
+    fn a_matrix_keeps_its_properties() {
+        assert_eq!(matrix(""), MatrixProperties::default());
+        assert_eq!(
+            matrix(
+                r#"<m:baseJc m:val="bot"/><m:plcHide/><m:rSpRule m:val="2"/><m:cGpRule m:val="3"/>
+                   <m:rSp m:val="0"/><m:cSp m:val="1440"/><m:cGp m:val="240"/>
+                   <m:mcs>
+                     <m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="left"/></m:mcPr></m:mc>
+                     <m:mc/>
+                     <m:mc><m:mcPr><m:mcJc m:val="right"/></m:mcPr></m:mc>
+                   </m:mcs>"#
+            ),
+            MatrixProperties {
+                base_align: BaseAlign::Bottom,
+                hide_placeholders: true,
+                row_spacing: Spacing {
+                    rule: SpacingRule::Double,
+                    value: 0
+                },
+                column_gap: Spacing {
+                    rule: SpacingRule::Exactly,
+                    value: 240
+                },
+                min_column_width: 1440,
+                columns: vec![
+                    MatrixColumns {
+                        count: 2,
+                        align: ColumnAlign::Left
+                    },
+                    MatrixColumns {
+                        count: 1,
+                        align: ColumnAlign::Center
+                    },
+                    MatrixColumns {
+                        count: 1,
+                        align: ColumnAlign::Right
+                    },
+                ],
+            }
+        );
+        // `m:count` is 1 to 255, whatever the file says.
+        for (val, count) in [("0", 1), ("255", 255), ("4000000000", 255), ("x", 1)] {
+            let xml =
+                format!(r#"<m:mcs><m:mc><m:mcPr><m:count m:val="{val}"/></m:mcPr></m:mc></m:mcs>"#);
+            assert_eq!(matrix(&xml).columns[0].count, count, "{val}");
+        }
+        // A column property outside every column has nothing to apply to.
+        assert_eq!(
+            matrix(r#"<m:count m:val="9"/><m:mcJc/>"#),
+            MatrixProperties::default()
+        );
+    }
+
+    #[test]
+    fn an_object_is_written_as_it_was_read() {
+        round_trips(concat!(
+            r#"<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num></m:num><m:den></m:den></m:f>"#,
+            r#"<m:nary><m:naryPr><m:chr m:val=""/><m:limLoc m:val="subSup"/><m:grow m:val="1"/>"#,
+            r#"<m:subHide m:val="1"/><m:supHide m:val="1"/></m:naryPr>"#,
+            r#"<m:sub></m:sub><m:sup></m:sup><m:e></m:e></m:nary>"#,
+            r#"<m:d><m:dPr><m:begChr m:val="&lt;"/><m:sepChr m:val=";"/><m:endChr m:val=""/></m:dPr>"#,
+            r#"<m:e></m:e><m:e></m:e></m:d>"#,
+            r#"<m:eqArr><m:eqArrPr><m:baseJc m:val="top"/><m:maxDist m:val="1"/>"#,
+            r#"<m:objDist m:val="1"/><m:rSpRule m:val="3"/><m:rSp m:val="720"/></m:eqArrPr>"#,
+            r#"<m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e></m:eqArr>"#,
+            r#"<m:m><m:mPr><m:baseJc m:val="bottom"/><m:plcHide m:val="1"/><m:rSpRule m:val="1"/>"#,
+            r#"<m:cGpRule m:val="4"/><m:rSp m:val="0"/><m:cSp m:val="120"/><m:cGp m:val="6"/>"#,
+            r#"<m:mcs><m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="right"/></m:mcPr></m:mc>"#,
+            r#"</m:mcs></m:mPr><m:mr><m:e></m:e></m:mr></m:m>"#,
         ));
     }
 
