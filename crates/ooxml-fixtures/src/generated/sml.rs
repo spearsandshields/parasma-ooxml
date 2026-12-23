@@ -13,7 +13,8 @@ pub fn fixture_fixture_sml_cell_integer() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(42f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_integer");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_integer");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/integer.xlsx",
@@ -21,8 +22,19 @@ pub fn fixture_fixture_sml_cell_integer() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "42".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "42".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -35,7 +47,8 @@ pub fn fixture_fixture_sml_cell_float() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(3.14f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_float");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_float");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/float.xlsx",
@@ -43,8 +56,19 @@ pub fn fixture_fixture_sml_cell_float() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "3.14".into(), tolerance: 0.000000001f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "3.14".into(),
+                tolerance: 0.000000001f64,
+            },
         ],
     }
 }
@@ -57,7 +81,8 @@ pub fn fixture_fixture_sml_cell_negative() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(-273.15f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_negative");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_negative");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/negative.xlsx",
@@ -65,8 +90,19 @@ pub fn fixture_fixture_sml_cell_negative() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "-273.15".into(), tolerance: 0.000000001f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "-273.15".into(),
+                tolerance: 0.000000001f64,
+            },
         ],
     }
 }
@@ -79,7 +115,8 @@ pub fn fixture_fixture_sml_cell_zero() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(0f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_zero");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_zero");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/zero.xlsx",
@@ -87,8 +124,19 @@ pub fn fixture_fixture_sml_cell_zero() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "0".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "0".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -101,7 +149,8 @@ pub fn fixture_fixture_sml_cell_large_number() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(1000000000f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_large_number");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_large_number");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/large-number.xlsx",
@@ -109,8 +158,19 @@ pub fn fixture_fixture_sml_cell_large_number() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "1000000000".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "1000000000".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -123,7 +183,8 @@ pub fn fixture_fixture_sml_cell_small_float() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Number(0.000001f64));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_small_float");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_small_float");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/small-float.xlsx",
@@ -131,8 +192,19 @@ pub fn fixture_fixture_sml_cell_small_float() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "number".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "0.000001".into(), tolerance: 0.000000000000001f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "number".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "0.000001".into(),
+                tolerance: 0.000000000000001f64,
+            },
         ],
     }
 }
@@ -143,9 +215,14 @@ pub fn fixture_fixture_sml_cell_string() -> crate::Fixture {
     use ooxml_sml::WorkbookBuilder;
     let mut wb = WorkbookBuilder::new();
     let sheet = wb.add_sheet("Sheet1");
-    sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::String("Hello World".to_string()));
+    sheet.set_cell_at(
+        1,
+        1,
+        ooxml_sml::WriteCellValue::String("Hello World".to_string()),
+    );
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_string");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_string");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/string.xlsx",
@@ -153,8 +230,19 @@ pub fn fixture_fixture_sml_cell_string() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "string".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "Hello World".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "string".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "Hello World".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -167,7 +255,8 @@ pub fn fixture_fixture_sml_cell_string_empty() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::String("".to_string()));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_string_empty");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_string_empty");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/string-empty.xlsx",
@@ -175,8 +264,19 @@ pub fn fixture_fixture_sml_cell_string_empty() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "string".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "string".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -189,7 +289,8 @@ pub fn fixture_fixture_sml_cell_boolean_true() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Boolean(true));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_boolean_true");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_boolean_true");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/boolean-true.xlsx",
@@ -197,8 +298,19 @@ pub fn fixture_fixture_sml_cell_boolean_true() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "boolean".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "TRUE".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "boolean".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "TRUE".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
@@ -211,7 +323,8 @@ pub fn fixture_fixture_sml_cell_boolean_false() -> crate::Fixture {
     let sheet = wb.add_sheet("Sheet1");
     sheet.set_cell_at(1, 1, ooxml_sml::WriteCellValue::Boolean(false));
     let mut buf = std::io::Cursor::new(Vec::new());
-    wb.write(&mut buf).expect("failed to build fixture fixture_sml_cell_boolean_false");
+    wb.write(&mut buf)
+        .expect("failed to build fixture fixture_sml_cell_boolean_false");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "sml/cell/boolean-false.xlsx",
@@ -219,67 +332,78 @@ pub fn fixture_fixture_sml_cell_boolean_false() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SheetCount { expected: 1 },
-            crate::Assertion::CellType { sheet: 0, row: 0, col: 0, expected: "boolean".into() },
-            crate::Assertion::CellValue { sheet: 0, row: 0, col: 0, expected: "FALSE".into(), tolerance: 0f64 },
+            crate::Assertion::CellType {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "boolean".into(),
+            },
+            crate::Assertion::CellValue {
+                sheet: 0,
+                row: 0,
+                col: 0,
+                expected: "FALSE".into(),
+                tolerance: 0f64,
+            },
         ],
     }
 }
 
+pub use crate::custom::sml::fixture_sml_cell_formula_concat;
+pub use crate::custom::sml::fixture_sml_cell_formula_if;
+pub use crate::custom::sml::fixture_sml_cell_formula_reference;
+pub use crate::custom::sml::fixture_sml_cell_formula_sum;
 pub use crate::custom::sml::fixture_sml_cell_string_unicode;
 pub use crate::custom::sml::fixture_sml_cell_string_xml_special;
-pub use crate::custom::sml::fixture_sml_cell_formula_sum;
-pub use crate::custom::sml::fixture_sml_cell_formula_if;
-pub use crate::custom::sml::fixture_sml_cell_formula_concat;
-pub use crate::custom::sml::fixture_sml_cell_formula_reference;
-pub use crate::custom::sml::fixture_sml_format_integer;
-pub use crate::custom::sml::fixture_sml_format_decimal;
-pub use crate::custom::sml::fixture_sml_format_percent;
-pub use crate::custom::sml::fixture_sml_format_currency;
-pub use crate::custom::sml::fixture_sml_format_date;
-pub use crate::custom::sml::fixture_sml_format_scientific;
-pub use crate::custom::sml::fixture_sml_format_font_bold;
-pub use crate::custom::sml::fixture_sml_format_font_italic;
-pub use crate::custom::sml::fixture_sml_format_font_bold_italic;
-pub use crate::custom::sml::fixture_sml_format_font_color;
-pub use crate::custom::sml::fixture_sml_format_font_size;
-pub use crate::custom::sml::fixture_sml_format_fill_solid_red;
-pub use crate::custom::sml::fixture_sml_format_fill_solid_yellow;
-pub use crate::custom::sml::fixture_sml_format_border_all;
-pub use crate::custom::sml::fixture_sml_format_border_outline;
-pub use crate::custom::sml::fixture_sml_layout_freeze_pane;
-pub use crate::custom::sml::fixture_sml_layout_auto_filter;
-pub use crate::custom::sml::fixture_sml_layout_page_setup_landscape;
-pub use crate::custom::sml::fixture_sml_layout_page_margins;
-pub use crate::custom::sml::fixture_sml_layout_row_height;
-pub use crate::custom::sml::fixture_sml_layout_col_width;
-pub use crate::custom::sml::fixture_sml_layout_row_outline;
-pub use crate::custom::sml::fixture_sml_layout_col_outline;
-pub use crate::custom::sml::fixture_sml_layout_tab_color;
-pub use crate::custom::sml::fixture_sml_layout_hidden_row;
-pub use crate::custom::sml::fixture_sml_layout_hidden_col;
-pub use crate::custom::sml::fixture_sml_merge_horizontal;
-pub use crate::custom::sml::fixture_sml_merge_2x2;
-pub use crate::custom::sml::fixture_sml_hyperlink_external;
-pub use crate::custom::sml::fixture_sml_hyperlink_internal;
+pub use crate::custom::sml::fixture_sml_chart_bar;
 pub use crate::custom::sml::fixture_sml_comment_plain;
 pub use crate::custom::sml::fixture_sml_comment_rich;
-pub use crate::custom::sml::fixture_sml_validation_list;
-pub use crate::custom::sml::fixture_sml_validation_integer_range;
-pub use crate::custom::sml::fixture_sml_validation_ignored_error;
+pub use crate::custom::sml::fixture_sml_edge_empty_sheet;
+pub use crate::custom::sml::fixture_sml_edge_many_sheets;
+pub use crate::custom::sml::fixture_sml_edge_merge_and_data;
+pub use crate::custom::sml::fixture_sml_edge_mixed_types_column;
+pub use crate::custom::sml::fixture_sml_edge_sparse_cells;
 pub use crate::custom::sml::fixture_sml_filtering_auto_filter;
 pub use crate::custom::sml::fixture_sml_filtering_sort_state;
-pub use crate::custom::sml::fixture_sml_structure_multiple_sheets;
-pub use crate::custom::sml::fixture_sml_structure_defined_name;
-pub use crate::custom::sml::fixture_sml_structure_print_area;
+pub use crate::custom::sml::fixture_sml_format_border_all;
+pub use crate::custom::sml::fixture_sml_format_border_outline;
+pub use crate::custom::sml::fixture_sml_format_currency;
+pub use crate::custom::sml::fixture_sml_format_date;
+pub use crate::custom::sml::fixture_sml_format_decimal;
+pub use crate::custom::sml::fixture_sml_format_fill_solid_red;
+pub use crate::custom::sml::fixture_sml_format_fill_solid_yellow;
+pub use crate::custom::sml::fixture_sml_format_font_bold;
+pub use crate::custom::sml::fixture_sml_format_font_bold_italic;
+pub use crate::custom::sml::fixture_sml_format_font_color;
+pub use crate::custom::sml::fixture_sml_format_font_italic;
+pub use crate::custom::sml::fixture_sml_format_font_size;
+pub use crate::custom::sml::fixture_sml_format_integer;
+pub use crate::custom::sml::fixture_sml_format_percent;
+pub use crate::custom::sml::fixture_sml_format_scientific;
+pub use crate::custom::sml::fixture_sml_hyperlink_external;
+pub use crate::custom::sml::fixture_sml_hyperlink_internal;
+pub use crate::custom::sml::fixture_sml_layout_auto_filter;
+pub use crate::custom::sml::fixture_sml_layout_col_outline;
+pub use crate::custom::sml::fixture_sml_layout_col_width;
+pub use crate::custom::sml::fixture_sml_layout_freeze_pane;
+pub use crate::custom::sml::fixture_sml_layout_hidden_col;
+pub use crate::custom::sml::fixture_sml_layout_hidden_row;
+pub use crate::custom::sml::fixture_sml_layout_page_margins;
+pub use crate::custom::sml::fixture_sml_layout_page_setup_landscape;
+pub use crate::custom::sml::fixture_sml_layout_row_height;
+pub use crate::custom::sml::fixture_sml_layout_row_outline;
+pub use crate::custom::sml::fixture_sml_layout_tab_color;
+pub use crate::custom::sml::fixture_sml_merge_2x2;
+pub use crate::custom::sml::fixture_sml_merge_horizontal;
+pub use crate::custom::sml::fixture_sml_pivot_basic;
 pub use crate::custom::sml::fixture_sml_protection_sheet;
 pub use crate::custom::sml::fixture_sml_protection_workbook;
-pub use crate::custom::sml::fixture_sml_pivot_basic;
-pub use crate::custom::sml::fixture_sml_chart_bar;
-pub use crate::custom::sml::fixture_sml_edge_empty_sheet;
-pub use crate::custom::sml::fixture_sml_edge_sparse_cells;
-pub use crate::custom::sml::fixture_sml_edge_many_sheets;
-pub use crate::custom::sml::fixture_sml_edge_mixed_types_column;
-pub use crate::custom::sml::fixture_sml_edge_merge_and_data;
+pub use crate::custom::sml::fixture_sml_structure_defined_name;
+pub use crate::custom::sml::fixture_sml_structure_multiple_sheets;
+pub use crate::custom::sml::fixture_sml_structure_print_area;
+pub use crate::custom::sml::fixture_sml_validation_ignored_error;
+pub use crate::custom::sml::fixture_sml_validation_integer_range;
+pub use crate::custom::sml::fixture_sml_validation_list;
 /// Return all generated fixtures.
 pub fn all_fixtures() -> Vec<crate::Fixture> {
     vec![

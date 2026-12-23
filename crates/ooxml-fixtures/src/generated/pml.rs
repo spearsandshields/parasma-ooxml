@@ -5,8 +5,8 @@
 
 #![allow(clippy::approx_constant)]
 
-pub use crate::custom::pml::fixture_pml_structure_single_slide;
 pub use crate::custom::pml::fixture_pml_structure_multi_slide;
+pub use crate::custom::pml::fixture_pml_structure_single_slide;
 pub use crate::custom::pml::fixture_pml_structure_slide_order;
 /// Fixture: fixture_pml_shape_text_basic
 /// Basic text shape with Hello World
@@ -16,10 +16,14 @@ pub fn fixture_fixture_pml_shape_text_basic() -> crate::Fixture {
     let slide = pres.add_slide();
     slide.add_text_with_runs(
         vec![TextRun::text("Hello World")],
-        457200, 274638, 8229600, 4525963,
+        457200,
+        274638,
+        8229600,
+        4525963,
     );
     let mut buf = std::io::Cursor::new(Vec::new());
-    pres.write(&mut buf).expect("failed to build fixture fixture_pml_shape_text_basic");
+    pres.write(&mut buf)
+        .expect("failed to build fixture fixture_pml_shape_text_basic");
     let bytes = buf.into_inner();
     crate::Fixture {
         path: "pml/shape/text-basic.pptx",
@@ -27,60 +31,64 @@ pub fn fixture_fixture_pml_shape_text_basic() -> crate::Fixture {
         bytes,
         assertions: vec![
             crate::Assertion::SlideCount { expected: 1 },
-            crate::Assertion::ShapeText { slide: 0, shape: 0, expected: "Hello World".into() },
+            crate::Assertion::ShapeText {
+                slide: 0,
+                shape: 0,
+                expected: "Hello World".into(),
+            },
         ],
     }
 }
 
-pub use crate::custom::pml::fixture_pml_shape_text_unicode;
-pub use crate::custom::pml::fixture_pml_shape_text_xml_special;
-pub use crate::custom::pml::fixture_pml_shape_text_empty;
-pub use crate::custom::pml::fixture_pml_shape_rect;
-pub use crate::custom::pml::fixture_pml_shape_ellipse;
-pub use crate::custom::pml::fixture_pml_shape_roundrect;
-pub use crate::custom::pml::fixture_pml_shape_triangle;
-pub use crate::custom::pml::fixture_pml_shape_fill_color;
-pub use crate::custom::pml::fixture_pml_shape_line_color;
-pub use crate::custom::pml::fixture_pml_shape_position;
-pub use crate::custom::pml::fixture_pml_shape_connector_basic;
-pub use crate::custom::pml::fixture_pml_shape_connector_colored;
-pub use crate::custom::pml::fixture_pml_shape_group_basic;
-pub use crate::custom::pml::fixture_pml_text_run_bold;
-pub use crate::custom::pml::fixture_pml_text_run_italic;
-pub use crate::custom::pml::fixture_pml_text_run_bold_italic;
-pub use crate::custom::pml::fixture_pml_text_run_color;
-pub use crate::custom::pml::fixture_pml_text_run_font_size_24;
-pub use crate::custom::pml::fixture_pml_text_run_font_size_36;
-pub use crate::custom::pml::fixture_pml_text_run_underline;
-pub use crate::custom::pml::fixture_pml_text_paragraph_align_left;
-pub use crate::custom::pml::fixture_pml_text_paragraph_align_center;
-pub use crate::custom::pml::fixture_pml_text_paragraph_align_right;
-pub use crate::custom::pml::fixture_pml_text_multi_paragraph;
-pub use crate::custom::pml::fixture_pml_image_inline;
-pub use crate::custom::pml::fixture_pml_image_positioned;
-pub use crate::custom::pml::fixture_pml_table_2x2;
-pub use crate::custom::pml::fixture_pml_table_3x3;
-pub use crate::custom::pml::fixture_pml_table_header_row;
-pub use crate::custom::pml::fixture_pml_hyperlink_external;
-pub use crate::custom::pml::fixture_pml_hyperlink_internal;
-pub use crate::custom::pml::fixture_pml_notes_basic;
-pub use crate::custom::pml::fixture_pml_notes_long;
-pub use crate::custom::pml::fixture_pml_transition_fade;
-pub use crate::custom::pml::fixture_pml_transition_push;
-pub use crate::custom::pml::fixture_pml_transition_wipe;
+pub use crate::custom::pml::fixture_pml_animation_after_previous;
 pub use crate::custom::pml::fixture_pml_animation_appear;
 pub use crate::custom::pml::fixture_pml_animation_fade_in;
 pub use crate::custom::pml::fixture_pml_animation_fly_in_left;
-pub use crate::custom::pml::fixture_pml_animation_after_previous;
-pub use crate::custom::pml::fixture_pml_master_custom_master;
-pub use crate::custom::pml::fixture_pml_master_layout_title_slide;
-pub use crate::custom::pml::fixture_pml_master_layout_title_content;
-pub use crate::custom::pml::fixture_pml_chart_embedded;
 pub use crate::custom::pml::fixture_pml_background_color;
+pub use crate::custom::pml::fixture_pml_chart_embedded;
 pub use crate::custom::pml::fixture_pml_edge_empty_slide;
 pub use crate::custom::pml::fixture_pml_edge_many_shapes;
 pub use crate::custom::pml::fixture_pml_edge_many_slides;
 pub use crate::custom::pml::fixture_pml_edge_slide_mixed_content;
+pub use crate::custom::pml::fixture_pml_hyperlink_external;
+pub use crate::custom::pml::fixture_pml_hyperlink_internal;
+pub use crate::custom::pml::fixture_pml_image_inline;
+pub use crate::custom::pml::fixture_pml_image_positioned;
+pub use crate::custom::pml::fixture_pml_master_custom_master;
+pub use crate::custom::pml::fixture_pml_master_layout_title_content;
+pub use crate::custom::pml::fixture_pml_master_layout_title_slide;
+pub use crate::custom::pml::fixture_pml_notes_basic;
+pub use crate::custom::pml::fixture_pml_notes_long;
+pub use crate::custom::pml::fixture_pml_shape_connector_basic;
+pub use crate::custom::pml::fixture_pml_shape_connector_colored;
+pub use crate::custom::pml::fixture_pml_shape_ellipse;
+pub use crate::custom::pml::fixture_pml_shape_fill_color;
+pub use crate::custom::pml::fixture_pml_shape_group_basic;
+pub use crate::custom::pml::fixture_pml_shape_line_color;
+pub use crate::custom::pml::fixture_pml_shape_position;
+pub use crate::custom::pml::fixture_pml_shape_rect;
+pub use crate::custom::pml::fixture_pml_shape_roundrect;
+pub use crate::custom::pml::fixture_pml_shape_text_empty;
+pub use crate::custom::pml::fixture_pml_shape_text_unicode;
+pub use crate::custom::pml::fixture_pml_shape_text_xml_special;
+pub use crate::custom::pml::fixture_pml_shape_triangle;
+pub use crate::custom::pml::fixture_pml_table_2x2;
+pub use crate::custom::pml::fixture_pml_table_3x3;
+pub use crate::custom::pml::fixture_pml_table_header_row;
+pub use crate::custom::pml::fixture_pml_text_multi_paragraph;
+pub use crate::custom::pml::fixture_pml_text_paragraph_align_center;
+pub use crate::custom::pml::fixture_pml_text_paragraph_align_left;
+pub use crate::custom::pml::fixture_pml_text_paragraph_align_right;
+pub use crate::custom::pml::fixture_pml_text_run_bold;
+pub use crate::custom::pml::fixture_pml_text_run_bold_italic;
+pub use crate::custom::pml::fixture_pml_text_run_color;
+pub use crate::custom::pml::fixture_pml_text_run_font_size_24;
+pub use crate::custom::pml::fixture_pml_text_run_font_size_36;
+pub use crate::custom::pml::fixture_pml_text_run_italic;
+pub use crate::custom::pml::fixture_pml_text_run_underline;
+pub use crate::custom::pml::fixture_pml_transition_fade;
+pub use crate::custom::pml::fixture_pml_transition_push;
+pub use crate::custom::pml::fixture_pml_transition_wipe;
 /// Return all generated fixtures.
 pub fn all_fixtures() -> Vec<crate::Fixture> {
     vec![
