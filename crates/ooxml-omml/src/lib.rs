@@ -41,6 +41,6 @@ pub use math::{
     DelimiterShape, EquationArray, Fraction, FractionType, Function, GroupChar, Limit,
     LimitLocation, ManualBreak, MathBox, MathElement, MathRun, MathRunProperties, MathScript,
     MathStyle, MathZone, Matrix, MatrixColumns, MatrixProperties, Nary, Phantom, PreScript,
-    Radical, Script, Spacing, SpacingRule, SubSuperscript, VerticalPosition, parse_math_zone,
-    parse_math_zone_from_reader, serialize_math_zone,
+    Radical, Script, Spacing, SpacingRule, SubSuperscript, VerticalPosition, WordProperties,
+    parse_math_zone, parse_math_zone_from_reader, serialize_math_zone,
 };

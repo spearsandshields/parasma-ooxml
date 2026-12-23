@@ -11,10 +11,12 @@
 //! - Various math constructs: fractions, radicals, scripts, etc.
 
 use crate::error::{Error, Result};
+use ooxml_xml::RawXmlElement;
 use ooxml_xml::{resolve_reference, unescape};
-use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
+use quick_xml::{Reader, Writer};
 use std::io::{BufRead, Cursor};
+use std::sync::Arc;
 
 /// A math zone (`<m:oMath>`).
 ///
@@ -210,15 +212,51 @@ impl MathElement {
             MathElement::Phantom(p) => vec![&p.content],
         }
     }
+
+    /// Word's formatting of the characters an object draws itself, such as a
+    /// bracket or a fraction bar (`m:ctrlPr`, §22.1.2.23). A run has none.
+    pub fn control(&self) -> Option<&WordProperties> {
+        match self {
+            MathElement::Run(_) | MathElement::Break => &None,
+            MathElement::Fraction(f) => &f.control,
+            MathElement::Radical(r) => &r.control,
+            MathElement::Nary(n) => &n.control,
+            MathElement::Subscript(s) | MathElement::Superscript(s) => &s.control,
+            MathElement::SubSuperscript(s) => &s.control,
+            MathElement::PreScript(p) => &p.control,
+            MathElement::Delimiter(d) => &d.control,
+            MathElement::Matrix(m) => &m.control,
+            MathElement::Function(f) => &f.control,
+            MathElement::Accent(a) => &a.control,
+            MathElement::Bar(b) => &b.control,
+            MathElement::Box(b) => &b.control,
+            MathElement::BorderBox(b) => &b.control,
+            MathElement::EquationArray(a) => &a.control,
+            MathElement::LowerLimit(l) | MathElement::UpperLimit(l) => &l.control,
+            MathElement::GroupChar(g) => &g.control,
+            MathElement::Phantom(p) => &p.control,
+        }
+        .as_ref()
+    }
 }
+
+/// Word's formatting of a math run or of the characters an object draws
+/// itself, such as its font, size and color: a `<w:rPr>` as the file has it.
+///
+/// This crate does not know WordprocessingML, which depends on it.
+/// [`RawXmlElement::parse_as`] reads the element as its type there. The parts a
+/// `w:br` splits a run into share one.
+pub type WordProperties = Arc<RawXmlElement>;
 
 /// A math text run (`<m:r>`).
 #[derive(Debug, Clone, Default)]
 pub struct MathRun {
     /// Text content.
     pub text: String,
-    /// Run properties.
+    /// Run properties (`m:rPr`).
     pub properties: Option<MathRunProperties>,
+    /// Word's run properties (`w:rPr`).
+    pub word_properties: Option<WordProperties>,
 }
 
 /// Math run properties (`<m:rPr>`).
@@ -315,6 +353,8 @@ pub struct Fraction {
     pub denominator: MathZone,
     /// Fraction type.
     pub fraction_type: Option<FractionType>,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Fraction display types.
@@ -350,6 +390,8 @@ pub struct Radical {
     pub degree: MathZone,
     /// Whether the degree is hidden (`m:degHide`).
     pub hide_degree: bool,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// An n-ary operator (`<m:nary>`).
@@ -371,6 +413,8 @@ pub struct Nary {
     pub hide_sub: bool,
     /// Whether the superscript is hidden (`m:supHide`).
     pub hide_sup: bool,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Limit location for n-ary operators.
@@ -398,6 +442,8 @@ pub struct Script {
     pub base: MathZone,
     /// Script expression.
     pub script: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Combined subscript and superscript (`<m:sSubSup>`).
@@ -409,6 +455,8 @@ pub struct SubSuperscript {
     pub subscript: MathZone,
     /// Superscript.
     pub superscript: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Pre-script (subscript/superscript before base) (`<m:sPre>`).
@@ -420,6 +468,8 @@ pub struct PreScript {
     pub superscript: MathZone,
     /// Base expression.
     pub base: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// A delimiter/parentheses (`<m:d>`).
@@ -438,6 +488,8 @@ pub struct Delimiter {
     pub grow: bool,
     /// How they fit it (`m:shp`).
     pub shape: DelimiterShape,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 impl Default for Delimiter {
@@ -449,6 +501,7 @@ impl Default for Delimiter {
             elements: Vec::new(),
             grow: true,
             shape: DelimiterShape::default(),
+            control: None,
         }
     }
 }
@@ -479,6 +532,8 @@ pub struct Matrix {
     pub rows: Vec<Vec<MathZone>>,
     /// Matrix properties.
     pub properties: MatrixProperties,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Matrix properties (`<m:mPr>`, §22.1.2.68).
@@ -598,6 +653,8 @@ pub struct Function {
     pub name: MathZone,
     /// Function argument.
     pub argument: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// An accent (`<m:acc>`).
@@ -607,6 +664,8 @@ pub struct Accent {
     pub character: Option<String>,
     /// Base expression.
     pub base: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// A bar over or under expression (`<m:bar>`).
@@ -617,6 +676,8 @@ pub struct Bar {
     /// Where the bar is (`m:pos`): below, but above in a bar with no
     /// `m:barPr` (§22.1.2.8, §22.1.2.84).
     pub position: VerticalPosition,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 impl Default for Bar {
@@ -624,6 +685,7 @@ impl Default for Bar {
         Bar {
             base: MathZone::default(),
             position: VerticalPosition::Top,
+            control: None,
         }
     }
 }
@@ -653,6 +715,8 @@ pub struct MathBox {
     pub content: MathZone,
     /// Box properties.
     pub properties: BoxProperties,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Box properties (`<m:boxPr>`, §22.1.2.14).
@@ -692,6 +756,8 @@ pub struct BorderBox {
     pub strike_rising: bool,
     /// A line from the top left to the bottom right (`m:strikeTLBR`).
     pub strike_falling: bool,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// An equation array (`<m:eqArr>`).
@@ -703,6 +769,8 @@ pub struct EquationArray {
     pub equations: Vec<MathZone>,
     /// Array properties.
     pub properties: ArrayProperties,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// Equation array properties (`<m:eqArrPr>`, §22.1.2.35).
@@ -725,6 +793,8 @@ pub struct Limit {
     pub base: MathZone,
     /// Limit expression.
     pub limit: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 /// A group character/brace (`<m:groupChr>`).
@@ -739,6 +809,8 @@ pub struct GroupChar {
     pub baseline: VerticalPosition,
     /// Base expression.
     pub base: MathZone,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 impl Default for GroupChar {
@@ -748,6 +820,7 @@ impl Default for GroupChar {
             position: VerticalPosition::Bottom,
             baseline: VerticalPosition::Top,
             base: MathZone::default(),
+            control: None,
         }
     }
 }
@@ -769,6 +842,8 @@ pub struct Phantom {
     /// The content is spaced as the operators in it, and not as a letter
     /// (`m:transp`).
     pub transparent: bool,
+    /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
+    pub control: Option<WordProperties>,
 }
 
 impl Default for Phantom {
@@ -780,6 +855,7 @@ impl Default for Phantom {
             zero_ascent: false,
             zero_descent: false,
             transparent: false,
+            control: None,
         }
     }
 }
@@ -979,6 +1055,37 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         self.content(on_child)
     }
 
+    /// Calls `on_child` with every child of the object `parent`, and returns
+    /// what its `m:ctrlPr` holds.
+    fn object(
+        &mut self,
+        parent: &Child,
+        on_child: &mut OnChild<'_, 'r, R>,
+    ) -> Result<Option<WordProperties>> {
+        let mut control = None;
+        self.children(parent, &mut |math, child| {
+            if child.name() == b"w:rPr" {
+                control = Some(math.word_properties(child)?);
+                return Ok(());
+            }
+            on_child(math, child)
+        })?;
+        Ok(control)
+    }
+
+    /// The `w:rPr` that `parent` is.
+    fn word_properties(&mut self, parent: &Child) -> Result<WordProperties> {
+        if parent.empty {
+            return Ok(Arc::new(RawXmlElement::from_empty(&parent.tag)));
+        }
+        let element = RawXmlElement::from_reader(self.xml, &parent.tag).map_err(|e| match e {
+            ooxml_xml::Error::Xml(e) => Error::Xml(e),
+            other => Error::Invalid(other.to_string()),
+        })?;
+        self.closed += 1;
+        Ok(Arc::new(element))
+    }
+
     /// Calls `on_child` with every child of the element that is open, and
     /// reads its end tag. A child whose own children `on_child` leaves unread
     /// is a wrapper: they count as children here. That is how the properties
@@ -1092,15 +1199,18 @@ impl<'r, R: BufRead> MathReader<'r, R> {
     fn run(&mut self, parent: &Child, out: &mut Vec<MathElement>) -> Result<()> {
         let mut text = String::new();
         let mut properties: Option<MathRunProperties> = None;
+        let mut word_properties: Option<WordProperties> = None;
         let mut broken = false;
         self.children(parent, &mut |math, child| {
             match child.name() {
                 b"t" | b"w:t" => text.push_str(&math.text(child)?),
+                b"w:rPr" => word_properties = Some(math.word_properties(child)?),
                 b"w:br" => {
                     if !text.is_empty() {
                         out.push(MathElement::Run(MathRun {
                             text: std::mem::take(&mut text),
                             properties: properties.clone(),
+                            word_properties: word_properties.clone(),
                         }));
                     }
                     out.push(MathElement::Break);
@@ -1119,14 +1229,18 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             Ok(())
         })?;
         if !text.is_empty() || !broken {
-            out.push(MathElement::Run(MathRun { text, properties }));
+            out.push(MathElement::Run(MathRun {
+                text,
+                properties,
+                word_properties,
+            }));
         }
         Ok(())
     }
 
     fn fraction(&mut self, parent: &Child) -> Result<Fraction> {
         let mut fraction = Fraction::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"num" => fraction.numerator = math.arg(child)?,
                 b"den" => fraction.denominator = math.arg(child)?,
@@ -1135,12 +1249,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        fraction.control = control;
         Ok(fraction)
     }
 
     fn radical(&mut self, parent: &Child) -> Result<Radical> {
         let mut radical = Radical::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => radical.base = math.arg(child)?,
                 b"deg" => radical.degree = math.arg(child)?,
@@ -1149,12 +1264,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        radical.control = control;
         Ok(radical)
     }
 
     fn nary(&mut self, parent: &Child) -> Result<Nary> {
         let mut nary = Nary::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => nary.base = math.arg(child)?,
                 b"sub" => nary.subscript = math.arg(child)?,
@@ -1168,13 +1284,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        nary.control = control;
         Ok(nary)
     }
 
     /// `m:sSub` or `m:sSup`.
     fn script(&mut self, parent: &Child) -> Result<Script> {
         let mut script = Script::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => script.base = math.arg(child)?,
                 b"sub" | b"sup" => script.script = math.arg(child)?,
@@ -1182,12 +1299,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        script.control = control;
         Ok(script)
     }
 
     fn sub_superscript(&mut self, parent: &Child) -> Result<SubSuperscript> {
         let mut scripts = SubSuperscript::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => scripts.base = math.arg(child)?,
                 b"sub" => scripts.subscript = math.arg(child)?,
@@ -1196,12 +1314,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        scripts.control = control;
         Ok(scripts)
     }
 
     fn pre_script(&mut self, parent: &Child) -> Result<PreScript> {
         let mut scripts = PreScript::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => scripts.base = math.arg(child)?,
                 b"sub" => scripts.subscript = math.arg(child)?,
@@ -1210,12 +1329,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        scripts.control = control;
         Ok(scripts)
     }
 
     fn delimiter(&mut self, parent: &Child) -> Result<Delimiter> {
         let mut delimiter = Delimiter::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => delimiter.elements.push(math.arg(child)?),
                 b"begChr" => delimiter.begin_char = child.character(),
@@ -1227,13 +1347,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        delimiter.control = control;
         Ok(delimiter)
     }
 
     fn matrix(&mut self, parent: &Child) -> Result<Matrix> {
         let mut matrix = Matrix::default();
         let properties = &mut matrix.properties;
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"mr" => {
                     let mut row = Vec::new();
@@ -1270,12 +1391,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        matrix.control = control;
         Ok(matrix)
     }
 
     fn function(&mut self, parent: &Child) -> Result<Function> {
         let mut function = Function::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"fName" => function.name = math.arg(child)?,
                 b"e" => function.argument = math.arg(child)?,
@@ -1283,12 +1405,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        function.control = control;
         Ok(function)
     }
 
     fn accent(&mut self, parent: &Child) -> Result<Accent> {
         let mut accent = Accent::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => accent.base = math.arg(child)?,
                 b"chr" => accent.character = child.character(),
@@ -1296,12 +1419,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        accent.control = control;
         Ok(accent)
     }
 
     fn bar(&mut self, parent: &Child) -> Result<Bar> {
         let mut bar = Bar::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => bar.base = math.arg(child)?,
                 b"barPr" => bar.position = VerticalPosition::Bottom,
@@ -1310,13 +1434,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        bar.control = control;
         Ok(bar)
     }
 
     fn math_box(&mut self, parent: &Child) -> Result<MathBox> {
         let mut math_box = MathBox::default();
         let properties = &mut math_box.properties;
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => math_box.content = math.arg(child)?,
                 b"opEmu" => properties.operator = child.on(),
@@ -1328,12 +1453,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        math_box.control = control;
         Ok(math_box)
     }
 
     fn border_box(&mut self, parent: &Child) -> Result<BorderBox> {
         let mut border_box = BorderBox::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => border_box.content = math.arg(child)?,
                 b"hideTop" => border_box.hide_top = child.on(),
@@ -1348,12 +1474,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        border_box.control = control;
         Ok(border_box)
     }
 
     fn phantom(&mut self, parent: &Child) -> Result<Phantom> {
         let mut phantom = Phantom::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => phantom.content = math.arg(child)?,
                 b"show" => phantom.show = child.on(),
@@ -1365,13 +1492,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        phantom.control = control;
         Ok(phantom)
     }
 
     fn equation_array(&mut self, parent: &Child) -> Result<EquationArray> {
         let mut array = EquationArray::default();
         let properties = &mut array.properties;
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => array.equations.push(math.arg(child)?),
                 b"baseJc" => properties.base_align = child.base_align(),
@@ -1383,13 +1511,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        array.control = control;
         Ok(array)
     }
 
     /// `m:limLow` or `m:limUpp`.
     fn limit(&mut self, parent: &Child) -> Result<Limit> {
         let mut limit = Limit::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => limit.base = math.arg(child)?,
                 b"lim" => limit.limit = math.arg(child)?,
@@ -1397,12 +1526,13 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        limit.control = control;
         Ok(limit)
     }
 
     fn group_char(&mut self, parent: &Child) -> Result<GroupChar> {
         let mut group = GroupChar::default();
-        self.children(parent, &mut |math, child| {
+        let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => group.base = math.arg(child)?,
                 b"chr" => group.character = child.character(),
@@ -1412,6 +1542,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             }
             Ok(())
         })?;
+        group.control = control;
         Ok(group)
     }
 }
@@ -1437,7 +1568,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         MathElement::Run(run) => serialize_math_run(run, xml),
         MathElement::Break => xml.push_str("<m:r><w:br/></m:r>"),
         MathElement::Fraction(f) => push_element(xml, "f", |xml| {
-            push_properties(xml, "fPr", |xml| {
+            push_object_properties(xml, "fPr", &f.control, |xml| {
                 if let Some(fraction_type) = f.fraction_type {
                     push_property(xml, "type", fraction_type.to_xml_value());
                 }
@@ -1446,14 +1577,14 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "den", &f.denominator);
         }),
         MathElement::Radical(r) => push_element(xml, "rad", |xml| {
-            push_properties(xml, "radPr", |xml| {
+            push_object_properties(xml, "radPr", &r.control, |xml| {
                 push_flag(xml, "degHide", r.hide_degree);
             });
             push_argument(xml, "deg", &r.degree);
             push_argument(xml, "e", &r.base);
         }),
         MathElement::Nary(n) => push_element(xml, "nary", |xml| {
-            push_properties(xml, "naryPr", |xml| {
+            push_object_properties(xml, "naryPr", &n.control, |xml| {
                 push_character(xml, "chr", &n.operator);
                 if let Some(location) = n.limit_location {
                     push_property(xml, "limLoc", location.to_xml_value());
@@ -1467,25 +1598,29 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "e", &n.base);
         }),
         MathElement::Subscript(s) => push_element(xml, "sSub", |xml| {
+            push_object_properties(xml, "sSubPr", &s.control, |_| {});
             push_argument(xml, "e", &s.base);
             push_argument(xml, "sub", &s.script);
         }),
         MathElement::Superscript(s) => push_element(xml, "sSup", |xml| {
+            push_object_properties(xml, "sSupPr", &s.control, |_| {});
             push_argument(xml, "e", &s.base);
             push_argument(xml, "sup", &s.script);
         }),
         MathElement::SubSuperscript(s) => push_element(xml, "sSubSup", |xml| {
+            push_object_properties(xml, "sSubSupPr", &s.control, |_| {});
             push_argument(xml, "e", &s.base);
             push_argument(xml, "sub", &s.subscript);
             push_argument(xml, "sup", &s.superscript);
         }),
         MathElement::PreScript(p) => push_element(xml, "sPre", |xml| {
+            push_object_properties(xml, "sPrePr", &p.control, |_| {});
             push_argument(xml, "sub", &p.subscript);
             push_argument(xml, "sup", &p.superscript);
             push_argument(xml, "e", &p.base);
         }),
         MathElement::Delimiter(d) => push_element(xml, "d", |xml| {
-            push_properties(xml, "dPr", |xml| {
+            push_object_properties(xml, "dPr", &d.control, |xml| {
                 push_character(xml, "begChr", &d.begin_char);
                 push_character(xml, "sepChr", &d.separator_char);
                 push_character(xml, "endChr", &d.end_char);
@@ -1501,7 +1636,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             }
         }),
         MathElement::Matrix(m) => push_element(xml, "m", |xml| {
-            push_properties(xml, "mPr", |xml| {
+            push_object_properties(xml, "mPr", &m.control, |xml| {
                 push_matrix_properties(xml, &m.properties);
             });
             for row in &m.rows {
@@ -1513,25 +1648,27 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             }
         }),
         MathElement::Function(f) => push_element(xml, "func", |xml| {
+            push_object_properties(xml, "funcPr", &f.control, |_| {});
             push_argument(xml, "fName", &f.name);
             push_argument(xml, "e", &f.argument);
         }),
         MathElement::Accent(a) => push_element(xml, "acc", |xml| {
-            push_properties(xml, "accPr", |xml| {
+            push_object_properties(xml, "accPr", &a.control, |xml| {
                 push_character(xml, "chr", &a.character);
             });
             push_argument(xml, "e", &a.base);
         }),
         MathElement::Bar(b) => push_element(xml, "bar", |xml| {
-            push_properties(xml, "barPr", |xml| {
-                if b.position != Bar::default().position {
+            push_object_properties(xml, "barPr", &b.control, |xml| {
+                // With an `m:barPr` and no `m:pos` it would be below.
+                if b.position != Bar::default().position || b.control.is_some() {
                     push_property(xml, "pos", b.position.to_xml_value());
                 }
             });
             push_argument(xml, "e", &b.base);
         }),
         MathElement::Box(b) => push_element(xml, "box", |xml| {
-            push_properties(xml, "boxPr", |xml| {
+            push_object_properties(xml, "boxPr", &b.control, |xml| {
                 let properties = &b.properties;
                 push_flag(xml, "opEmu", properties.operator);
                 if let Some(no_break) = properties.no_break {
@@ -1544,7 +1681,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "e", &b.content);
         }),
         MathElement::BorderBox(b) => push_element(xml, "borderBox", |xml| {
-            push_properties(xml, "borderBoxPr", |xml| {
+            push_object_properties(xml, "borderBoxPr", &b.control, |xml| {
                 push_flag(xml, "hideTop", b.hide_top);
                 push_flag(xml, "hideBot", b.hide_bottom);
                 push_flag(xml, "hideLeft", b.hide_left);
@@ -1557,7 +1694,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "e", &b.content);
         }),
         MathElement::EquationArray(a) => push_element(xml, "eqArr", |xml| {
-            push_properties(xml, "eqArrPr", |xml| {
+            push_object_properties(xml, "eqArrPr", &a.control, |xml| {
                 push_array_properties(xml, &a.properties);
             });
             for equation in &a.equations {
@@ -1565,15 +1702,17 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             }
         }),
         MathElement::LowerLimit(l) => push_element(xml, "limLow", |xml| {
+            push_object_properties(xml, "limLowPr", &l.control, |_| {});
             push_argument(xml, "e", &l.base);
             push_argument(xml, "lim", &l.limit);
         }),
         MathElement::UpperLimit(l) => push_element(xml, "limUpp", |xml| {
+            push_object_properties(xml, "limUppPr", &l.control, |_| {});
             push_argument(xml, "e", &l.base);
             push_argument(xml, "lim", &l.limit);
         }),
         MathElement::GroupChar(g) => push_element(xml, "groupChr", |xml| {
-            push_properties(xml, "groupChrPr", |xml| {
+            push_object_properties(xml, "groupChrPr", &g.control, |xml| {
                 push_character(xml, "chr", &g.character);
                 let default = GroupChar::default();
                 if g.position != default.position {
@@ -1586,7 +1725,7 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "e", &g.base);
         }),
         MathElement::Phantom(p) => push_element(xml, "phant", |xml| {
-            push_properties(xml, "phantPr", |xml| {
+            push_object_properties(xml, "phantPr", &p.control, |xml| {
                 if !p.show {
                     push_property(xml, "show", "0");
                 }
@@ -1643,6 +1782,9 @@ fn serialize_math_run(run: &MathRun, xml: &mut String) {
                 push_run_properties(xml, properties);
             }
         });
+        if let Some(properties) = &run.word_properties {
+            push_word_properties(xml, properties);
+        }
         xml.push_str("<m:t>");
         xml.push_str(&escape_xml(&run.text));
         xml.push_str("</m:t>");
@@ -1699,6 +1841,30 @@ fn push_properties(xml: &mut String, name: &str, content: impl FnOnce(&mut Strin
     content(&mut properties);
     if !properties.is_empty() {
         push_element(xml, name, |xml| xml.push_str(&properties));
+    }
+}
+
+/// Write the properties of an object: those that `content` writes, and the
+/// formatting of its control characters.
+fn push_object_properties(
+    xml: &mut String,
+    name: &str,
+    control: &Option<WordProperties>,
+    content: impl FnOnce(&mut String),
+) {
+    push_properties(xml, name, |xml| {
+        content(xml);
+        if let Some(control) = control {
+            push_element(xml, "ctrlPr", |xml| push_word_properties(xml, control));
+        }
+    });
+}
+
+/// Write a `w:rPr`.
+fn push_word_properties(xml: &mut String, properties: &WordProperties) {
+    let mut writer = Writer::new(Vec::new());
+    if properties.write_to(&mut writer).is_ok() {
+        xml.push_str(&String::from_utf8_lossy(&writer.into_inner()));
     }
 }
 
@@ -2096,6 +2262,112 @@ mod tests {
         assert!(object("<m:r><m:t>x</m:t></m:r>").arguments().is_empty());
     }
 
+    /// A `w:rPr` of three properties.
+    const WORD: &str =
+        r#"<w:rPr><w:rFonts w:ascii="Arial"/><w:color w:val="FF0000"/><w:sz w:val="28"/></w:rPr>"#;
+
+    /// The names and values of what a `w:rPr` holds.
+    fn values(properties: &WordProperties) -> Vec<(String, String)> {
+        assert_eq!(properties.name, "w:rPr");
+        let elements = properties.children.iter().filter_map(|node| match node {
+            ooxml_xml::RawXmlNode::Element(e) => Some(e),
+            _ => None,
+        });
+        elements
+            .map(|e| (e.name.clone(), e.attributes[0].1.clone()))
+            .collect()
+    }
+
+    fn word() -> Vec<(String, String)> {
+        [("w:rFonts", "Arial"), ("w:color", "FF0000"), ("w:sz", "28")]
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .to_vec()
+    }
+
+    #[test]
+    fn a_run_keeps_its_word_formatting() {
+        let word_properties = |body: &str| -> Vec<Option<WordProperties>> {
+            let run = |e| match e {
+                MathElement::Run(run) => Some(run.word_properties),
+                _ => None,
+            };
+            elements(body).into_iter().filter_map(run).collect()
+        };
+        let run = |rpr: &str| format!("<m:r><m:rPr><m:nor/></m:rPr>{rpr}<m:t>x</m:t></m:r>");
+        let read = word_properties(&run(WORD)).remove(0);
+        assert_eq!(values(&read.unwrap()), word());
+        assert_eq!(word_properties(&run("")), [None]);
+        let empty = word_properties(&run("<w:rPr/>")).remove(0);
+        assert_eq!(values(&empty.unwrap()), []);
+        // What it was before a change is inside the element, and not the run's.
+        let changed = format!(
+            "<w:rPr><w:b w:val=\"0\"/><w:rPrChange w:id=\"1\">{WORD}</w:rPrChange></w:rPr>"
+        );
+        let read = word_properties(&run(&changed)).remove(0).unwrap();
+        assert_eq!(values(&read)[0], ("w:b".to_string(), "0".to_string()));
+        assert_eq!(runs(&run(&changed))[0].0, "x");
+        // The parts of a run that breaks share it.
+        let broken = format!("<m:r>{WORD}<m:t>a</m:t><w:br/><m:t>b</m:t></m:r>");
+        let read = word_properties(&broken);
+        let (Some(a), Some(b)) = (&read[0], &read[1]) else {
+            panic!("{read:?}");
+        };
+        assert!(Arc::ptr_eq(a, b));
+    }
+
+    #[test]
+    fn every_object_keeps_the_formatting_of_its_control_characters() {
+        let run = "<m:r><w:rPr><w:b/></w:rPr><m:t>x</m:t></m:r>";
+        for (tag, properties, arg) in [
+            ("acc", "accPr", "e"),
+            ("bar", "barPr", "e"),
+            ("box", "boxPr", "e"),
+            ("borderBox", "borderBoxPr", "e"),
+            ("d", "dPr", "e"),
+            ("eqArr", "eqArrPr", "e"),
+            ("f", "fPr", "num"),
+            ("func", "funcPr", "fName"),
+            ("groupChr", "groupChrPr", "e"),
+            ("limLow", "limLowPr", "e"),
+            ("limUpp", "limUppPr", "e"),
+            ("m", "mPr", "mr"),
+            ("nary", "naryPr", "sub"),
+            ("phant", "phantPr", "e"),
+            ("rad", "radPr", "deg"),
+            ("sPre", "sPrePr", "sub"),
+            ("sSub", "sSubPr", "e"),
+            ("sSubSup", "sSubSupPr", "e"),
+            ("sSup", "sSupPr", "e"),
+        ] {
+            let xml = |control: &str| {
+                format!(
+                    "<m:{tag}><m:{properties}><m:ctrlPr>{control}</m:ctrlPr></m:{properties}>\
+                     <m:{arg}>{run}<m:ctrlPr><w:rPr><w:i/></w:rPr></m:ctrlPr></m:{arg}></m:{tag}>"
+                )
+            };
+            let read = object(&xml(WORD));
+            assert_eq!(values(read.control().unwrap()), word(), "{tag}");
+            // Neither its content's nor an argument's is the object's.
+            assert_eq!(object(&xml("")).control(), None, "{tag}");
+            // Formatting whose insertion is tracked.
+            let inserted = object(&xml(&format!("<w:ins w:id=\"1\">{WORD}</w:ins>")));
+            assert_eq!(values(inserted.control().unwrap()), word(), "{tag}");
+        }
+        assert_eq!(object(run).control(), None);
+    }
+
+    /// A raw element may nest only so deep, so one in a run may be refused, and
+    /// the math with it.
+    #[test]
+    fn word_formatting_nested_without_end_is_an_error() {
+        let deep = format!("<m:oMath><m:r><w:rPr>{}", "<w:x>".repeat(100_000));
+        let zone = parse_math_zone(deep.as_bytes());
+        assert!(matches!(zone, Err(Error::Invalid(_))));
+        // So is one that never ends.
+        let cut = format!("<m:oMath><m:r>{}", &WORD[..WORD.len() - 8]);
+        assert!(parse_math_zone(cut.as_bytes()).is_err());
+    }
+
     /// `body` is written back as it was read.
     fn round_trips(body: &str) {
         let zone = MathZone {
@@ -2115,6 +2387,8 @@ mod tests {
             r#"<m:r><m:rPr><m:scr m:val="fraktur"/><m:sty m:val="b"/></m:rPr><m:t>F</m:t></m:r>"#,
             r#"<m:r><m:rPr><m:brk m:alnAt="3"/><m:aln m:val="1"/></m:rPr><m:t>=</m:t></m:r>"#,
             r#"<m:r><m:rPr><m:brk/></m:rPr><m:t>=</m:t></m:r>"#,
+            r#"<m:r><m:rPr><m:nor m:val="1"/></m:rPr><w:rPr><w:rFonts w:ascii="A&amp;B"/><w:b/>"#,
+            r#"</w:rPr><m:t>x</m:t></m:r>"#,
         ));
     }
 
@@ -2534,6 +2808,37 @@ mod tests {
             r#"<m:brk m:alnAt="2"/><m:aln m:val="1"/></m:boxPr><m:e></m:e></m:box>"#,
             r#"<m:box><m:e></m:e></m:box>"#,
         ));
+        round_trips(concat!(
+            r#"<m:f><m:fPr><m:ctrlPr><w:rPr><w:i/></w:rPr></m:ctrlPr></m:fPr>"#,
+            r#"<m:num></m:num><m:den></m:den></m:f>"#,
+            r#"<m:func><m:funcPr><m:ctrlPr><w:rPr/></m:ctrlPr></m:funcPr>"#,
+            r#"<m:fName></m:fName><m:e></m:e></m:func>"#,
+            r#"<m:bar><m:barPr><m:pos m:val="top"/><m:ctrlPr><w:rPr/></m:ctrlPr></m:barPr>"#,
+            r#"<m:e></m:e></m:bar>"#,
+        ));
+        for (tag, args) in [
+            ("acc", "<m:e></m:e>"),
+            ("borderBox", "<m:e></m:e>"),
+            ("box", "<m:e></m:e>"),
+            ("d", "<m:e></m:e>"),
+            ("eqArr", "<m:e></m:e>"),
+            ("groupChr", "<m:e></m:e>"),
+            ("limLow", "<m:e></m:e><m:lim></m:lim>"),
+            ("limUpp", "<m:e></m:e><m:lim></m:lim>"),
+            ("m", "<m:mr><m:e></m:e></m:mr>"),
+            ("nary", "<m:sub></m:sub><m:sup></m:sup><m:e></m:e>"),
+            ("phant", "<m:e></m:e>"),
+            ("rad", "<m:deg></m:deg><m:e></m:e>"),
+            ("sPre", "<m:sub></m:sub><m:sup></m:sup><m:e></m:e>"),
+            ("sSub", "<m:e></m:e><m:sub></m:sub>"),
+            ("sSubSup", "<m:e></m:e><m:sub></m:sub><m:sup></m:sup>"),
+            ("sSup", "<m:e></m:e><m:sup></m:sup>"),
+        ] {
+            let control = "<m:ctrlPr><w:rPr><w:i/></w:rPr></m:ctrlPr>";
+            round_trips(&format!(
+                "<m:{tag}><m:{tag}Pr>{control}</m:{tag}Pr>{args}</m:{tag}>"
+            ));
+        }
     }
 
     #[test]

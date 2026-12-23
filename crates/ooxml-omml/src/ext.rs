@@ -297,6 +297,7 @@ mod tests {
         MathElement::Run(MathRun {
             text: text.to_string(),
             properties: None,
+            ..Default::default()
         })
     }
 
@@ -383,6 +384,7 @@ mod tests {
             numerator: zone(vec![MathElement::Radical(Radical::default())]),
             denominator: zone(vec![run("2")]),
             fraction_type: None,
+            ..Default::default()
         });
         // 1 (fraction) + 1 (radical) = 2
         assert_eq!(frac.operator_count(), 2);
@@ -403,6 +405,7 @@ mod tests {
             numerator: zone(vec![run("1")]),
             denominator: zone(vec![run("2")]),
             fraction_type: Some(FractionType::Skewed),
+            ..Default::default()
         };
         assert!(f.is_skewed());
         assert_eq!(f.fraction_type(), Some(FractionType::Skewed));
@@ -436,6 +439,7 @@ mod tests {
             degree: zone(vec![run("3")]),
             base: zone(vec![run("x")]),
             hide_degree: false,
+            ..Default::default()
         };
         assert!(!r.is_square_root());
         assert_eq!(r.degree().elements.len(), 1);
@@ -448,6 +452,7 @@ mod tests {
             degree: zone(vec![run("2")]),
             base: zone(vec![run("x")]),
             hide_degree: true,
+            ..Default::default()
         };
         // hide_degree=true → treated as square root regardless of degree content
         assert!(r.is_square_root());
