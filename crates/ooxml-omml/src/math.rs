@@ -232,6 +232,18 @@ pub struct MathRunProperties {
     pub literal: bool,
     /// Normal text: no math italics and no math spacing (`m:nor`).
     pub normal: bool,
+    /// A line break before the run (`m:brk`).
+    pub manual_break: Option<ManualBreak>,
+    /// The run's first operator is an alignment point (`m:aln`).
+    pub align_point: bool,
+}
+
+/// A line break the author put before a run or a box (`<m:brk>`, §22.1.2.15).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ManualBreak {
+    /// Which operator of the previous line the new one lines up with, from 1
+    /// (`m:alnAt`). With none it starts where that line does.
+    pub align_at: Option<u8>,
 }
 
 /// Math script types (`m:scr`).
@@ -336,7 +348,7 @@ pub struct Radical {
     pub base: MathZone,
     /// Degree (for nth roots).
     pub degree: MathZone,
-    /// Hide the degree.
+    /// Whether the degree is hidden (`m:degHide`).
     pub hide_degree: bool,
 }
 
@@ -411,7 +423,7 @@ pub struct PreScript {
 }
 
 /// A delimiter/parentheses (`<m:d>`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Delimiter {
     /// Beginning character (default: '('). Empty for no character.
     pub begin_char: Option<String>,
@@ -421,8 +433,43 @@ pub struct Delimiter {
     pub end_char: Option<String>,
     /// Elements inside the delimiter.
     pub elements: Vec<MathZone>,
-    /// Whether delimiters grow with content.
+    /// Whether delimiters grow with content (`m:grow`), which they do unless
+    /// the file says otherwise (§22.1.2.43).
     pub grow: bool,
+    /// How they fit it (`m:shp`).
+    pub shape: DelimiterShape,
+}
+
+impl Default for Delimiter {
+    fn default() -> Self {
+        Delimiter {
+            begin_char: None,
+            separator_char: None,
+            end_char: None,
+            elements: Vec::new(),
+            grow: true,
+            shape: DelimiterShape::default(),
+        }
+    }
+}
+
+/// How delimiters fit their content (`m:shp`, §22.1.2.97).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DelimiterShape {
+    /// Centered on the math axis, and tall enough for the content.
+    #[default]
+    Centered,
+    /// From the top of the content to its bottom.
+    Match,
+}
+
+impl DelimiterShape {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            DelimiterShape::Centered => "centered",
+            DelimiterShape::Match => "match",
+        }
+    }
 }
 
 /// A matrix (`<m:m>`).
@@ -563,23 +610,40 @@ pub struct Accent {
 }
 
 /// A bar over or under expression (`<m:bar>`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Bar {
     /// Base expression.
     pub base: MathZone,
-    /// Position (top or bottom).
-    pub position: Option<VerticalPosition>,
+    /// Where the bar is (`m:pos`): below, but above in a bar with no
+    /// `m:barPr` (§22.1.2.8, §22.1.2.84).
+    pub position: VerticalPosition,
 }
 
-/// Vertical position for bars and group characters (`m:pos`).
-///
-/// Determines whether a bar or grouping character appears above or below the base expression.
+impl Default for Bar {
+    fn default() -> Self {
+        Bar {
+            base: MathZone::default(),
+            position: VerticalPosition::Top,
+        }
+    }
+}
+
+/// Above or below (`ST_TopBot`, §22.1.3.13).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerticalPosition {
-    /// Position above the base expression — value `"top"`.
+    /// Above, or the top — value `"top"`.
     Top,
-    /// Position below the base expression — value `"bot"`.
+    /// Below, or the bottom — value `"bot"`.
     Bottom,
+}
+
+impl VerticalPosition {
+    fn to_xml_value(self) -> &'static str {
+        match self {
+            VerticalPosition::Top => "top",
+            VerticalPosition::Bottom => "bot",
+        }
+    }
 }
 
 /// A box around content (`<m:box>`).
@@ -587,6 +651,24 @@ pub enum VerticalPosition {
 pub struct MathBox {
     /// Box content.
     pub content: MathZone,
+    /// Box properties.
+    pub properties: BoxProperties,
+}
+
+/// Box properties (`<m:boxPr>`, §22.1.2.14).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BoxProperties {
+    /// The box is spaced as an operator (`m:opEmu`).
+    pub operator: bool,
+    /// Whether no line breaks inside the box (`m:noBreak`). `None` where the
+    /// file does not say, for which §22.1.2.73 gives both answers.
+    pub no_break: Option<bool>,
+    /// The box is a differential, with a space before it (`m:diff`).
+    pub differential: bool,
+    /// A line break before the box (`m:brk`).
+    pub manual_break: Option<ManualBreak>,
+    /// The box is an alignment point (`m:aln`).
+    pub align_point: bool,
 }
 
 /// A bordered box (`<m:borderBox>`).
@@ -594,11 +676,22 @@ pub struct MathBox {
 pub struct BorderBox {
     /// Box content.
     pub content: MathZone,
-    /// Hide borders.
+    /// Whether the top edge is hidden (`m:hideTop`).
     pub hide_top: bool,
+    /// Whether the bottom edge is hidden (`m:hideBot`).
     pub hide_bottom: bool,
+    /// Whether the left edge is hidden (`m:hideLeft`).
     pub hide_left: bool,
+    /// Whether the right edge is hidden (`m:hideRight`).
     pub hide_right: bool,
+    /// A horizontal line through the content (`m:strikeH`).
+    pub strike_horizontal: bool,
+    /// A vertical line through it (`m:strikeV`).
+    pub strike_vertical: bool,
+    /// A line from the bottom left to the top right (`m:strikeBLTR`).
+    pub strike_rising: bool,
+    /// A line from the top left to the bottom right (`m:strikeTLBR`).
+    pub strike_falling: bool,
 }
 
 /// An equation array (`<m:eqArr>`).
@@ -635,23 +728,60 @@ pub struct Limit {
 }
 
 /// A group character/brace (`<m:groupChr>`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct GroupChar {
     /// Grouping character (default: underbrace). Empty for no character.
     pub character: Option<String>,
-    /// Position of the character.
-    pub position: Option<VerticalPosition>,
+    /// Where the character is, below the base by default (`m:pos`).
+    pub position: VerticalPosition,
+    /// What of the object, character and base, is on the baseline: its top by
+    /// default, or its bottom (`m:vertJc`, §22.1.2.119).
+    pub baseline: VerticalPosition,
     /// Base expression.
     pub base: MathZone,
 }
 
-/// A phantom (invisible content for spacing) (`<m:phant>`).
-#[derive(Debug, Clone, Default)]
+impl Default for GroupChar {
+    fn default() -> Self {
+        GroupChar {
+            character: None,
+            position: VerticalPosition::Bottom,
+            baseline: VerticalPosition::Top,
+            base: MathZone::default(),
+        }
+    }
+}
+
+/// A phantom, content that can be hidden or take no room (`<m:phant>`).
+#[derive(Debug, Clone)]
 pub struct Phantom {
     /// Content.
     pub content: MathZone,
-    /// Show the content.
+    /// Whether the content shows (`m:show`), which it does unless the file says
+    /// otherwise (§22.1.2.96).
     pub show: bool,
+    /// The content takes no width (`m:zeroWid`).
+    pub zero_width: bool,
+    /// The content takes no height above the baseline (`m:zeroAsc`).
+    pub zero_ascent: bool,
+    /// The content takes no depth below the baseline (`m:zeroDesc`).
+    pub zero_descent: bool,
+    /// The content is spaced as the operators in it, and not as a letter
+    /// (`m:transp`).
+    pub transparent: bool,
+}
+
+impl Default for Phantom {
+    fn default() -> Self {
+        Phantom {
+            content: MathZone::default(),
+            show: true,
+            zero_width: false,
+            zero_ascent: false,
+            zero_descent: false,
+            transparent: false,
+        }
+    }
 }
 
 // ============================================================================
@@ -696,13 +826,21 @@ impl Child<'_> {
         name.strip_prefix(b"m:").unwrap_or(name)
     }
 
-    /// The `m:val` attribute.
-    fn val(&self) -> Option<String> {
+    /// The value of an attribute, with or without the `m:` prefix.
+    fn attribute(&self, name: &str) -> Option<String> {
         self.tag
             .attributes()
             .filter_map(|a| a.ok())
-            .find(|a| matches!(a.key.as_ref(), b"m:val" | b"val"))
+            .find(|a| {
+                let key = a.key.into_inner();
+                key.strip_prefix(b"m:").unwrap_or(key) == name.as_bytes()
+            })
             .map(|a| unescape(&String::from_utf8_lossy(&a.value)).into_owned())
+    }
+
+    /// The `m:val` attribute.
+    fn val(&self) -> Option<String> {
+        self.attribute("val")
     }
 
     /// Whether an on-off property is on: without a value it is (§22.9.2.7).
@@ -750,6 +888,30 @@ impl Child<'_> {
             Some("left") => ColumnAlign::Left,
             Some("right") => ColumnAlign::Right,
             _ => ColumnAlign::Center,
+        }
+    }
+
+    /// `m:pos` or `m:vertJc`, `bot` without a value (§22.1.2.84, §22.1.2.119).
+    fn position(&self) -> VerticalPosition {
+        match self.val().as_deref() {
+            Some("top") => VerticalPosition::Top,
+            _ => VerticalPosition::Bottom,
+        }
+    }
+
+    /// `m:shp`.
+    fn delimiter_shape(&self) -> DelimiterShape {
+        match self.val().as_deref() {
+            Some("match") => DelimiterShape::Match,
+            _ => DelimiterShape::Centered,
+        }
+    }
+
+    /// `m:brk`. An `m:alnAt` is 1 to 255.
+    fn manual_break(&self) -> ManualBreak {
+        let align_at: Option<u8> = self.attribute("alnAt").and_then(|v| v.parse().ok());
+        ManualBreak {
+            align_at: align_at.filter(|at| *at > 0),
         }
     }
 
@@ -913,25 +1075,14 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             b"m" => MathElement::Matrix(self.matrix(child)?),
             b"func" => MathElement::Function(self.function(child)?),
             b"acc" => MathElement::Accent(self.accent(child)?),
-            b"bar" => MathElement::Bar(Bar {
-                base: self.base(child)?,
-                ..Bar::default()
-            }),
-            b"box" => MathElement::Box(MathBox {
-                content: self.base(child)?,
-            }),
-            b"borderBox" => MathElement::BorderBox(BorderBox {
-                content: self.base(child)?,
-                ..BorderBox::default()
-            }),
+            b"bar" => MathElement::Bar(self.bar(child)?),
+            b"box" => MathElement::Box(self.math_box(child)?),
+            b"borderBox" => MathElement::BorderBox(self.border_box(child)?),
             b"eqArr" => MathElement::EquationArray(self.equation_array(child)?),
             b"limLow" => MathElement::LowerLimit(self.limit(child)?),
             b"limUpp" => MathElement::UpperLimit(self.limit(child)?),
             b"groupChr" => MathElement::GroupChar(self.group_char(child)?),
-            b"phant" => MathElement::Phantom(Phantom {
-                content: self.base(child)?,
-                ..Phantom::default()
-            }),
+            b"phant" => MathElement::Phantom(self.phantom(child)?),
             _ => return Ok(()),
         });
         Ok(())
@@ -959,6 +1110,10 @@ impl<'r, R: BufRead> MathReader<'r, R> {
                 b"sty" => properties.get_or_insert_default().style = child.style(),
                 b"lit" => properties.get_or_insert_default().literal = child.on(),
                 b"nor" => properties.get_or_insert_default().normal = child.on(),
+                b"brk" => {
+                    properties.get_or_insert_default().manual_break = Some(child.manual_break());
+                }
+                b"aln" => properties.get_or_insert_default().align_point = child.on(),
                 _ => {}
             }
             Ok(())
@@ -967,18 +1122,6 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             out.push(MathElement::Run(MathRun { text, properties }));
         }
         Ok(())
-    }
-
-    /// The `m:e` of an object that has no other part.
-    fn base(&mut self, parent: &Child) -> Result<MathZone> {
-        let mut base = MathZone::new();
-        self.children(parent, &mut |math, child| {
-            if child.name() == b"e" {
-                base = math.arg(child)?;
-            }
-            Ok(())
-        })?;
-        Ok(base)
     }
 
     fn fraction(&mut self, parent: &Child) -> Result<Fraction> {
@@ -1001,6 +1144,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             match child.name() {
                 b"e" => radical.base = math.arg(child)?,
                 b"deg" => radical.degree = math.arg(child)?,
+                b"degHide" => radical.hide_degree = child.on(),
                 _ => {}
             }
             Ok(())
@@ -1077,6 +1221,8 @@ impl<'r, R: BufRead> MathReader<'r, R> {
                 b"begChr" => delimiter.begin_char = child.character(),
                 b"sepChr" => delimiter.separator_char = child.character(),
                 b"endChr" => delimiter.end_char = child.character(),
+                b"grow" => delimiter.grow = child.on(),
+                b"shp" => delimiter.shape = child.delimiter_shape(),
                 _ => {}
             }
             Ok(())
@@ -1153,6 +1299,75 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         Ok(accent)
     }
 
+    fn bar(&mut self, parent: &Child) -> Result<Bar> {
+        let mut bar = Bar::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => bar.base = math.arg(child)?,
+                b"barPr" => bar.position = VerticalPosition::Bottom,
+                b"pos" => bar.position = child.position(),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(bar)
+    }
+
+    fn math_box(&mut self, parent: &Child) -> Result<MathBox> {
+        let mut math_box = MathBox::default();
+        let properties = &mut math_box.properties;
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => math_box.content = math.arg(child)?,
+                b"opEmu" => properties.operator = child.on(),
+                b"noBreak" => properties.no_break = Some(child.on()),
+                b"diff" => properties.differential = child.on(),
+                b"brk" => properties.manual_break = Some(child.manual_break()),
+                b"aln" => properties.align_point = child.on(),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(math_box)
+    }
+
+    fn border_box(&mut self, parent: &Child) -> Result<BorderBox> {
+        let mut border_box = BorderBox::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => border_box.content = math.arg(child)?,
+                b"hideTop" => border_box.hide_top = child.on(),
+                b"hideBot" => border_box.hide_bottom = child.on(),
+                b"hideLeft" => border_box.hide_left = child.on(),
+                b"hideRight" => border_box.hide_right = child.on(),
+                b"strikeH" => border_box.strike_horizontal = child.on(),
+                b"strikeV" => border_box.strike_vertical = child.on(),
+                b"strikeBLTR" => border_box.strike_rising = child.on(),
+                b"strikeTLBR" => border_box.strike_falling = child.on(),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(border_box)
+    }
+
+    fn phantom(&mut self, parent: &Child) -> Result<Phantom> {
+        let mut phantom = Phantom::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => phantom.content = math.arg(child)?,
+                b"show" => phantom.show = child.on(),
+                b"zeroWid" => phantom.zero_width = child.on(),
+                b"zeroAsc" => phantom.zero_ascent = child.on(),
+                b"zeroDesc" => phantom.zero_descent = child.on(),
+                b"transp" => phantom.transparent = child.on(),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(phantom)
+    }
+
     fn equation_array(&mut self, parent: &Child) -> Result<EquationArray> {
         let mut array = EquationArray::default();
         let properties = &mut array.properties;
@@ -1191,6 +1406,8 @@ impl<'r, R: BufRead> MathReader<'r, R> {
             match child.name() {
                 b"e" => group.base = math.arg(child)?,
                 b"chr" => group.character = child.character(),
+                b"pos" => group.position = child.position(),
+                b"vertJc" => group.baseline = child.position(),
                 _ => {}
             }
             Ok(())
@@ -1229,6 +1446,9 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
             push_argument(xml, "den", &f.denominator);
         }),
         MathElement::Radical(r) => push_element(xml, "rad", |xml| {
+            push_properties(xml, "radPr", |xml| {
+                push_flag(xml, "degHide", r.hide_degree);
+            });
             push_argument(xml, "deg", &r.degree);
             push_argument(xml, "e", &r.base);
         }),
@@ -1269,6 +1489,12 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
                 push_character(xml, "begChr", &d.begin_char);
                 push_character(xml, "sepChr", &d.separator_char);
                 push_character(xml, "endChr", &d.end_char);
+                if !d.grow {
+                    push_property(xml, "grow", "0");
+                }
+                if d.shape != DelimiterShape::default() {
+                    push_property(xml, "shp", d.shape.to_xml_value());
+                }
             });
             for e in &d.elements {
                 push_argument(xml, "e", e);
@@ -1298,16 +1524,36 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }),
         MathElement::Bar(b) => push_element(xml, "bar", |xml| {
             push_properties(xml, "barPr", |xml| {
-                if b.position != Some(VerticalPosition::Top) {
-                    push_property(xml, "pos", "bot");
+                if b.position != Bar::default().position {
+                    push_property(xml, "pos", b.position.to_xml_value());
                 }
             });
             push_argument(xml, "e", &b.base);
         }),
         MathElement::Box(b) => push_element(xml, "box", |xml| {
+            push_properties(xml, "boxPr", |xml| {
+                let properties = &b.properties;
+                push_flag(xml, "opEmu", properties.operator);
+                if let Some(no_break) = properties.no_break {
+                    push_property(xml, "noBreak", if no_break { "1" } else { "0" });
+                }
+                push_flag(xml, "diff", properties.differential);
+                push_break(xml, properties.manual_break);
+                push_flag(xml, "aln", properties.align_point);
+            });
             push_argument(xml, "e", &b.content);
         }),
         MathElement::BorderBox(b) => push_element(xml, "borderBox", |xml| {
+            push_properties(xml, "borderBoxPr", |xml| {
+                push_flag(xml, "hideTop", b.hide_top);
+                push_flag(xml, "hideBot", b.hide_bottom);
+                push_flag(xml, "hideLeft", b.hide_left);
+                push_flag(xml, "hideRight", b.hide_right);
+                push_flag(xml, "strikeH", b.strike_horizontal);
+                push_flag(xml, "strikeV", b.strike_vertical);
+                push_flag(xml, "strikeBLTR", b.strike_rising);
+                push_flag(xml, "strikeTLBR", b.strike_falling);
+            });
             push_argument(xml, "e", &b.content);
         }),
         MathElement::EquationArray(a) => push_element(xml, "eqArr", |xml| {
@@ -1329,10 +1575,26 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         MathElement::GroupChar(g) => push_element(xml, "groupChr", |xml| {
             push_properties(xml, "groupChrPr", |xml| {
                 push_character(xml, "chr", &g.character);
+                let default = GroupChar::default();
+                if g.position != default.position {
+                    push_property(xml, "pos", g.position.to_xml_value());
+                }
+                if g.baseline != default.baseline {
+                    push_property(xml, "vertJc", g.baseline.to_xml_value());
+                }
             });
             push_argument(xml, "e", &g.base);
         }),
         MathElement::Phantom(p) => push_element(xml, "phant", |xml| {
+            push_properties(xml, "phantPr", |xml| {
+                if !p.show {
+                    push_property(xml, "show", "0");
+                }
+                push_flag(xml, "zeroWid", p.zero_width);
+                push_flag(xml, "zeroAsc", p.zero_ascent);
+                push_flag(xml, "zeroDesc", p.zero_descent);
+                push_flag(xml, "transp", p.transparent);
+            });
             push_argument(xml, "e", &p.content);
         }),
     }
@@ -1396,6 +1658,17 @@ fn push_run_properties(xml: &mut String, properties: &MathRunProperties) {
     }
     if let Some(style) = properties.style {
         push_property(xml, "sty", style.to_xml_value());
+    }
+    push_break(xml, properties.manual_break);
+    push_flag(xml, "aln", properties.align_point);
+}
+
+/// Write an `m:brk`, if there is one.
+fn push_break(xml: &mut String, manual_break: Option<ManualBreak>) {
+    match manual_break.map(|b| b.align_at) {
+        None => {}
+        Some(None) => xml.push_str("<m:brk/>"),
+        Some(Some(at)) => xml.push_str(&format!("<m:brk m:alnAt=\"{at}\"/>")),
     }
 }
 
@@ -1840,6 +2113,8 @@ mod tests {
             r#"<m:r><m:rPr><m:lit m:val="1"/><m:nor m:val="1"/></m:rPr><m:t>a&lt;b</m:t></m:r>"#,
             r#"<m:r><w:br/></m:r>"#,
             r#"<m:r><m:rPr><m:scr m:val="fraktur"/><m:sty m:val="b"/></m:rPr><m:t>F</m:t></m:r>"#,
+            r#"<m:r><m:rPr><m:brk m:alnAt="3"/><m:aln m:val="1"/></m:rPr><m:t>=</m:t></m:r>"#,
+            r#"<m:r><m:rPr><m:brk/></m:rPr><m:t>=</m:t></m:r>"#,
         ));
     }
 
@@ -1895,6 +2170,214 @@ mod tests {
             let n = nary(xml);
             assert_eq!((n.grow, n.hide_sub, n.hide_sup), (on, on, on), "{xml}");
         }
+    }
+
+    /// The value forms of an on-off property, and whether each is on.
+    const FLAGS: [(&str, bool); 6] = [
+        ("/", true),
+        (r#" m:val="1"/"#, true),
+        (r#" m:val="on"/"#, true),
+        (r#" m:val="0"/"#, false),
+        (r#" m:val="false"/"#, false),
+        (r#" m:val="off"/"#, false),
+    ];
+
+    /// Every property of `names`, where `read` finds each alone on, is on or
+    /// off as its value says and nothing else is with it.
+    fn reads_flags(names: &[&str], read: impl Fn(&str) -> Vec<bool>) {
+        let absent = read("");
+        assert_eq!(absent.len(), names.len());
+        for (i, name) in names.iter().enumerate() {
+            for (form, on) in FLAGS {
+                let mut expected = absent.clone();
+                expected[i] = on;
+                let xml = format!("<m:{name}{form}>");
+                assert_eq!(read(&xml), expected, "{xml}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_radical_hides_its_degree() {
+        reads_flags(&["degHide"], |xml| {
+            let xml = format!("<m:rad><m:radPr>{xml}</m:radPr><m:deg/><m:e/></m:rad>");
+            match object(&xml) {
+                MathElement::Radical(r) => vec![r.hide_degree],
+                other => panic!("{other:?}"),
+            }
+        });
+    }
+
+    /// §22.1.2.8 puts a bar without `m:barPr` above, and §22.1.2.84 one whose
+    /// `m:pos` is absent or has no value below.
+    #[test]
+    fn a_bar_stands_above_or_below() {
+        use VerticalPosition::{Bottom, Top};
+        for (xml, expected) in [
+            ("", Top),
+            ("<m:barPr/>", Bottom),
+            ("<m:barPr><m:pos/></m:barPr>", Bottom),
+            (r#"<m:barPr><m:pos m:val="top"/></m:barPr>"#, Top),
+            (r#"<m:barPr><m:pos m:val="bot"/></m:barPr>"#, Bottom),
+        ] {
+            let xml = format!("<m:bar>{xml}<m:e/></m:bar>");
+            match object(&xml) {
+                MathElement::Bar(b) => assert_eq!(b.position, expected, "{xml}"),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    /// The character is below its base (§22.1.2.42) and the base's top on the
+    /// baseline unless the file says otherwise; `m:vertJc` without a value is
+    /// `bot` (§22.1.2.119).
+    #[test]
+    fn a_group_character_stands_where_its_properties_say() {
+        use VerticalPosition::{Bottom, Top};
+        for (xml, expected) in [
+            ("", (Bottom, Top)),
+            ("<m:pos/><m:vertJc/>", (Bottom, Bottom)),
+            (
+                r#"<m:pos m:val="top"/><m:vertJc m:val="bot"/>"#,
+                (Top, Bottom),
+            ),
+            (
+                r#"<m:pos m:val="bot"/><m:vertJc m:val="top"/>"#,
+                (Bottom, Top),
+            ),
+            (r#"<m:pos m:val="top"/>"#, (Top, Top)),
+        ] {
+            let xml = format!("<m:groupChr><m:groupChrPr>{xml}</m:groupChrPr><m:e/></m:groupChr>");
+            match object(&xml) {
+                MathElement::GroupChar(g) => {
+                    assert_eq!((g.position, g.baseline), expected, "{xml}");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_border_box_keeps_its_edges_and_strikes() {
+        let names = [
+            "hideTop",
+            "hideBot",
+            "hideLeft",
+            "hideRight",
+            "strikeH",
+            "strikeV",
+            "strikeBLTR",
+            "strikeTLBR",
+        ];
+        reads_flags(&names, |xml| {
+            let xml =
+                format!("<m:borderBox><m:borderBoxPr>{xml}</m:borderBoxPr><m:e/></m:borderBox>");
+            match object(&xml) {
+                MathElement::BorderBox(b) => vec![
+                    b.hide_top,
+                    b.hide_bottom,
+                    b.hide_left,
+                    b.hide_right,
+                    b.strike_horizontal,
+                    b.strike_vertical,
+                    b.strike_rising,
+                    b.strike_falling,
+                ],
+                other => panic!("{other:?}"),
+            }
+        });
+    }
+
+    /// What it holds is shown unless the file says otherwise (§22.1.2.96).
+    #[test]
+    fn a_phantom_keeps_its_properties() {
+        let names = ["show", "zeroWid", "zeroAsc", "zeroDesc", "transp"];
+        let read = |xml: &str| match object(&format!("<m:phant>{xml}<m:e/></m:phant>")) {
+            MathElement::Phantom(p) => vec![
+                p.show,
+                p.zero_width,
+                p.zero_ascent,
+                p.zero_descent,
+                p.transparent,
+            ],
+            other => panic!("{other:?}"),
+        };
+        reads_flags(&names, |xml| read(&format!("<m:phantPr>{xml}</m:phantPr>")));
+        assert_eq!(read(""), [true, false, false, false, false]);
+    }
+
+    /// Brackets grow unless the file says otherwise, unlike an n-ary operator
+    /// (§22.1.2.43), and are centred (§22.1.2.97).
+    #[test]
+    fn a_delimiter_keeps_its_growth_and_shape() {
+        reads_flags(&["grow"], |xml| vec![delimiter(xml, "").grow]);
+        assert!(delimiter("", "").grow);
+        for (xml, expected) in [
+            ("", DelimiterShape::Centered),
+            ("<m:shp/>", DelimiterShape::Centered),
+            (r#"<m:shp m:val="centered"/>"#, DelimiterShape::Centered),
+            (r#"<m:shp m:val="match"/>"#, DelimiterShape::Match),
+            (r#"<m:shp m:val="x"/>"#, DelimiterShape::Centered),
+        ] {
+            assert_eq!(delimiter(xml, "").shape, expected, "{xml}");
+        }
+        assert!(matches!(object("<m:d/>"), MathElement::Delimiter(d) if d.grow));
+    }
+
+    fn math_box(properties: &str) -> BoxProperties {
+        match object(&format!(
+            "<m:box><m:boxPr>{properties}</m:boxPr><m:e/></m:box>"
+        )) {
+            MathElement::Box(b) => b.properties,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_box_keeps_its_properties() {
+        assert_eq!(math_box(""), BoxProperties::default());
+        reads_flags(&["opEmu", "diff", "aln"], |xml| {
+            let p = math_box(xml);
+            vec![p.operator, p.differential, p.align_point]
+        });
+        // The format gives two answers for one that says nothing.
+        assert_eq!(math_box("").no_break, None);
+        for (form, on) in FLAGS {
+            let xml = format!("<m:noBreak{form}>");
+            assert_eq!(math_box(&xml).no_break, Some(on), "{xml}");
+        }
+    }
+
+    /// `m:alnAt` counts the operators of the previous line from 1, and an
+    /// `m:brk` without it breaks the line all the same (§22.1.2.15).
+    #[test]
+    fn a_box_and_a_run_break_the_line_before_them() {
+        let run = |xml: &str| {
+            let xml = format!("<m:r><m:rPr>{xml}</m:rPr><m:t>x</m:t></m:r>");
+            runs(&xml).remove(0).1.unwrap_or_default().manual_break
+        };
+        let at = |align_at| Some(ManualBreak { align_at });
+        for (xml, expected) in [
+            ("", None),
+            ("<m:brk/>", at(None)),
+            ("<m:brk></m:brk>", at(None)),
+            (r#"<m:brk m:alnAt="1"/>"#, at(Some(1))),
+            (r#"<m:brk alnAt="255"/>"#, at(Some(255))),
+            (r#"<m:brk m:alnAt="0"/>"#, at(None)),
+            (r#"<m:brk m:alnAt="256"/>"#, at(None)),
+            (r#"<m:brk m:alnAt="x"/>"#, at(None)),
+        ] {
+            assert_eq!(math_box(xml).manual_break, expected, "{xml}");
+            assert_eq!(run(xml), expected, "{xml}");
+        }
+    }
+
+    #[test]
+    fn a_run_is_an_alignment_point() {
+        reads_flags(&["aln"], |xml| {
+            let xml = format!("<m:r><m:rPr>{xml}</m:rPr><m:t>x</m:t></m:r>");
+            vec![runs(&xml).remove(0).1.unwrap_or_default().align_point]
+        });
     }
 
     fn array(properties: &str) -> ArrayProperties {
@@ -2030,6 +2513,26 @@ mod tests {
             r#"<m:cGpRule m:val="4"/><m:rSp m:val="0"/><m:cSp m:val="120"/><m:cGp m:val="6"/>"#,
             r#"<m:mcs><m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="right"/></m:mcPr></m:mc>"#,
             r#"</m:mcs></m:mPr><m:mr><m:e></m:e></m:mr></m:m>"#,
+        ));
+        round_trips(concat!(
+            r#"<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg></m:deg><m:e></m:e></m:rad>"#,
+            r#"<m:bar><m:e></m:e></m:bar>"#,
+            r#"<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr><m:e></m:e></m:bar>"#,
+            r#"<m:groupChr><m:groupChrPr><m:chr m:val="x"/><m:pos m:val="top"/>"#,
+            r#"<m:vertJc m:val="bot"/></m:groupChrPr><m:e></m:e></m:groupChr>"#,
+            r#"<m:groupChr><m:e></m:e></m:groupChr>"#,
+            r#"<m:borderBox><m:borderBoxPr><m:hideTop m:val="1"/><m:hideBot m:val="1"/>"#,
+            r#"<m:hideLeft m:val="1"/><m:hideRight m:val="1"/><m:strikeH m:val="1"/>"#,
+            r#"<m:strikeV m:val="1"/><m:strikeBLTR m:val="1"/><m:strikeTLBR m:val="1"/>"#,
+            r#"</m:borderBoxPr><m:e></m:e></m:borderBox>"#,
+            r#"<m:phant><m:phantPr><m:show m:val="0"/><m:zeroWid m:val="1"/>"#,
+            r#"<m:zeroAsc m:val="1"/><m:zeroDesc m:val="1"/><m:transp m:val="1"/></m:phantPr>"#,
+            r#"<m:e></m:e></m:phant>"#,
+            r#"<m:phant><m:e></m:e></m:phant>"#,
+            r#"<m:d><m:dPr><m:grow m:val="0"/><m:shp m:val="match"/></m:dPr></m:d>"#,
+            r#"<m:box><m:boxPr><m:opEmu m:val="1"/><m:noBreak m:val="0"/><m:diff m:val="1"/>"#,
+            r#"<m:brk m:alnAt="2"/><m:aln m:val="1"/></m:boxPr><m:e></m:e></m:box>"#,
+            r#"<m:box><m:e></m:e></m:box>"#,
         ));
     }
 
