@@ -19,12 +19,26 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   targets verbatim.
 - **A document without `w:body` reads as empty** (`fix(wml)`) instead of panicking in
   `Document::body()`; `body_mut()` creates the body on demand.
+- **References survive a raw element** (`fix(xml)`). `RawXmlElement` dropped a character reference
+  in text and escaped every reference in an attribute a second time when it was parsed or written,
+  so `parse_as` read other values than a direct parse. `resolve_reference` and `unescape` are the
+  one place that resolves them.
+- **Nesting is bounded** (`fix(xml)`, `fix(omml)`). A raw element nested past 256 levels, or math
+  past 64 arguments, is an error instead of a stack overflow, which aborts the process.
+- **Math is read whole** (`fix(omml)`). `m:t` keeps references and CDATA, an argument without
+  content stays an argument, a character property without a value means no character rather than
+  the default one, and every property is read in both its empty-tag and its start/end-tag form.
+  All objects go through one reading loop (`refactor(omml)`).
 
 ## Additions
 
 - `DrawingExt::extent_emu()` returns a `<w:drawing>`'s `wp:extent` in EMU (`feat(wml)`).
 - `parse_numbering()` parses `word/numbering.xml` from bytes (`feat(wml)`).
 - `parse_chart_space()` parses a chart part from bytes, behind `dml-charts` (`feat(dml)`).
+- The math reader fills run properties (`m:rPr`), the fraction type, limit location, growth and
+  hidden limits of an n-ary operator, and the properties of equation arrays and matrices. A math
+  run also holds Word's `w:t`, and its `w:br` is the new `MathElement::Break` (`feat(omml)`). The
+  serializer writes all of them.
 
 ## Build and fixtures
 
