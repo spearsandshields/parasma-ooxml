@@ -453,6 +453,11 @@ pub struct Phantom {
 // Parsing
 // ============================================================================
 
+/// How deep arguments may nest in one math zone. Reading a zone, laying it out
+/// and dropping it all recurse, so a document that nests objects without end
+/// would overflow the stack.
+pub const MAX_DEPTH: usize = 64;
+
 /// Parse an OMML math zone from XML.
 pub fn parse_math_zone(xml: &[u8]) -> Result<MathZone> {
     let mut reader = Reader::from_reader(Cursor::new(xml));
@@ -591,6 +596,11 @@ impl<'r, R: BufRead> MathReader<'r, R> {
 
     /// The math in an argument such as `m:e` or `m:num`.
     fn arg(&mut self, arg: &Child) -> Result<MathZone> {
+        if self.depth == MAX_DEPTH {
+            return Err(Error::Invalid(format!(
+                "math nested more than {MAX_DEPTH} arguments deep"
+            )));
+        }
         let mut zone = MathZone::new();
         self.depth += 1;
         self.children(arg, &mut |math, child| {
@@ -1358,6 +1368,26 @@ mod tests {
             "(a\u{2502}b)"
         );
         assert_eq!(object("<m:nary><m:e/></m:nary>").text(), "\u{222B}[,]()");
+    }
+
+    #[test]
+    fn math_nested_past_the_limit_is_an_error() {
+        let nested = |depth: usize| {
+            format!(
+                "<m:oMath>{}{}</m:oMath>",
+                "<m:d><m:e>".repeat(depth),
+                "</m:e></m:d>".repeat(depth)
+            )
+        };
+        assert!(parse_math_zone(nested(MAX_DEPTH).as_bytes()).is_ok());
+        for depth in [MAX_DEPTH + 1, 1_000_000] {
+            let zone = parse_math_zone(nested(depth).as_bytes());
+            assert!(matches!(zone, Err(Error::Invalid(_))), "{depth}");
+        }
+        // Elements that are no math only wrap what they hold.
+        let wrapped = "<w:ins>".repeat(100_000) + "<m:r><m:t>x</m:t></m:r>";
+        let zone = parse_math_zone(format!("<m:oMath>{wrapped}").as_bytes());
+        assert_eq!(zone.unwrap().text(), "x");
     }
 
     #[test]
