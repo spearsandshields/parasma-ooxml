@@ -6,9 +6,82 @@
 
 use quick_xml::events::{BytesCData, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
+use std::borrow::Cow;
 use std::io::{BufRead, Write};
 
 use crate::{Error, FromXml, ParseError, Result};
+
+/// The character a reference stands for, given the `name` between its `&` and
+/// `;`: one of the five predefined entities, or a character number
+/// (XML 1.0 §4.1, §4.6).
+///
+/// `None` for an entity nothing declares, and for a number that is no XML
+/// character (§2.2).
+pub fn resolve_reference(name: &str) -> Option<char> {
+    let Some(number) = name.strip_prefix('#') else {
+        return quick_xml::escape::resolve_xml_entity(name)?.chars().next();
+    };
+    let (digits, radix) = match number.strip_prefix('x') {
+        Some(hex) => (hex, 16),
+        None => (number, 10),
+    };
+    // `from_str_radix` would take a sign.
+    if digits.starts_with('+') {
+        return None;
+    }
+    let code = u32::from_str_radix(digits, radix).ok()?;
+    char::from_u32(code).filter(|c| {
+        !matches!(c, '\0'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
+    })
+}
+
+/// Escaped text, such as the value of a [`RawXmlElement`] attribute, with its
+/// references read. What is no reference, or stands for no character, stays as
+/// it is written.
+pub fn unescape(escaped: &str) -> Cow<'_, str> {
+    if !escaped.contains('&') {
+        return Cow::Borrowed(escaped);
+    }
+    let mut text = String::with_capacity(escaped.len());
+    let mut rest = escaped;
+    while let Some(at) = rest.find('&') {
+        text.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let read = leading_reference(rest)
+            .and_then(|name| Some((resolve_reference(name)?, name.len() + 2)));
+        let (c, len) = read.unwrap_or(('&', 1));
+        text.push(c);
+        rest = &rest[len..];
+    }
+    text.push_str(rest);
+    Cow::Owned(text)
+}
+
+/// The name of the reference `text` starts with (`&name;`).
+fn leading_reference(text: &str) -> Option<&str> {
+    let body = text.strip_prefix('&')?;
+    let end = body.find(|c: char| c != '#' && !c.is_ascii_alphanumeric())?;
+    (end > 0 && body[end..].starts_with(';')).then(|| &body[..end])
+}
+
+/// A stored attribute value as it goes between double quotes. The value is
+/// escaped text already, so only what would end or break the tag is escaped:
+/// the quote, `<`, and an `&` that starts no reference.
+fn quotable(value: &str) -> Cow<'_, str> {
+    if !value.contains(['"', '<', '&']) {
+        return Cow::Borrowed(value);
+    }
+    let mut out = String::with_capacity(value.len());
+    for (at, c) in value.char_indices() {
+        match c {
+            '"' => out.push_str("&quot;"),
+            '<' => out.push_str("&lt;"),
+            '&' if leading_reference(&value[at..]).is_none() => out.push_str("&amp;"),
+            _ => out.push(c),
+        }
+    }
+    Cow::Owned(out)
+}
 
 /// A raw XML node with its original position for correct round-trip ordering.
 ///
@@ -72,7 +145,8 @@ pub enum RawXmlNode {
 pub struct RawXmlElement {
     /// The full element name (including namespace prefix if present).
     pub name: String,
-    /// Element attributes as (name, value) pairs.
+    /// Element attributes as (name, value) pairs. A value is the text between
+    /// the quotes, its references unread: [`unescape`] reads them.
     pub attributes: Vec<(String, String)>,
     /// Child nodes.
     pub children: Vec<RawXmlNode>,
@@ -129,27 +203,11 @@ impl RawXmlElement {
                     element.children.push(RawXmlNode::Element(child));
                 }
                 Ok(Event::Text(e)) => {
-                    let text = e.decode().unwrap_or_default();
-                    if !text.is_empty() {
-                        // Merge with preceding text node (e.g. after a GeneralRef)
-                        if let Some(RawXmlNode::Text(last)) = element.children.last_mut() {
-                            last.push_str(&text);
-                        } else {
-                            element.children.push(RawXmlNode::Text(text.to_string()));
-                        }
-                    }
+                    element.push_text(&e.decode().unwrap_or_default());
                 }
                 Ok(Event::GeneralRef(e)) => {
-                    let entity_name = e.decode().unwrap_or_default();
-                    if let Some(resolved) = quick_xml::escape::resolve_xml_entity(&entity_name) {
-                        // Append to last text node if possible, otherwise create new one
-                        if let Some(RawXmlNode::Text(last)) = element.children.last_mut() {
-                            last.push_str(resolved);
-                        } else {
-                            element
-                                .children
-                                .push(RawXmlNode::Text(resolved.to_string()));
-                        }
+                    if let Some(c) = resolve_reference(&e.decode().unwrap_or_default()) {
+                        element.push_text(c.encode_utf8(&mut [0; 4]));
                     }
                 }
                 Ok(Event::CData(e)) => {
@@ -176,6 +234,16 @@ impl RawXmlElement {
         }
 
         Ok(element)
+    }
+
+    /// Add text, to the text node the children end with if there is one: a
+    /// reader hands the text around a reference over in parts.
+    fn push_text(&mut self, text: &str) {
+        if let Some(RawXmlNode::Text(last)) = self.children.last_mut() {
+            last.push_str(text);
+        } else if !text.is_empty() {
+            self.children.push(RawXmlNode::Text(text.to_string()));
+        }
     }
 
     /// Create from an empty/self-closing element.
@@ -242,7 +310,7 @@ impl RawXmlElement {
     pub fn write_to<W: Write>(&self, writer: &mut Writer<W>) -> Result<()> {
         let mut start = BytesStart::new(&self.name);
         for (key, value) in &self.attributes {
-            start.push_attribute((key.as_str(), value.as_str()));
+            start.push_attribute((key.as_bytes(), quotable(value).as_bytes()));
         }
 
         if self.self_closing && self.children.is_empty() {
@@ -337,15 +405,7 @@ impl<'a> RawXmlStreamReader<'a> {
                         self.buffer.push(b' ');
                         self.buffer.extend_from_slice(key.as_bytes());
                         self.buffer.extend_from_slice(b"=\"");
-                        // Escape attribute value
-                        for &b in value.as_bytes() {
-                            match b {
-                                b'"' => self.buffer.extend_from_slice(b"&quot;"),
-                                b'&' => self.buffer.extend_from_slice(b"&amp;"),
-                                b'<' => self.buffer.extend_from_slice(b"&lt;"),
-                                _ => self.buffer.push(b),
-                            }
-                        }
+                        self.buffer.extend_from_slice(quotable(value).as_bytes());
                         self.buffer.push(b'"');
                     }
 
@@ -543,6 +603,99 @@ mod tests {
             output,
             r#"<test attr="val&quot;ue">a &lt; b &amp; c &gt; d</test>"#
         );
+    }
+
+    /// The element that is the whole of `xml`.
+    fn element(xml: &str) -> RawXmlElement {
+        let mut reader = Reader::from_str(xml);
+        match reader.read_event_into(&mut Vec::new()) {
+            Ok(Event::Start(e)) => RawXmlElement::from_reader(&mut reader, &e).unwrap(),
+            Ok(Event::Empty(e)) => RawXmlElement::from_empty(&e),
+            other => panic!("no element: {other:?}"),
+        }
+    }
+
+    /// `elem` written through [`RawXmlElement::write_to`].
+    fn written(elem: &RawXmlElement) -> String {
+        let mut writer = Writer::new(Vec::new());
+        elem.write_to(&mut writer).unwrap();
+        String::from_utf8(writer.into_inner()).unwrap()
+    }
+
+    /// `elem` streamed through [`RawXmlStreamReader`].
+    fn streamed(elem: &RawXmlElement) -> String {
+        let mut out = String::new();
+        std::io::Read::read_to_string(&mut RawXmlStreamReader::new(elem), &mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn attribute_references_are_written_once_escaped() {
+        let xml = r#"<c a="&lt;x&gt; &amp; &quot;y&quot;" b="&#8721;&#xA;"><d e="&amp;lt;"/></c>"#;
+        let elem = element(xml);
+        assert_eq!(streamed(&elem), xml);
+        assert_eq!(written(&elem), xml);
+    }
+
+    #[test]
+    fn typed_parse_sees_the_attribute_the_file_holds() {
+        struct Val(String);
+        impl FromXml for Val {
+            fn from_xml<R: BufRead>(
+                _: &mut Reader<R>,
+                start: &BytesStart,
+                _: bool,
+            ) -> std::result::Result<Self, ParseError> {
+                let attr = start.attributes().next().unwrap().unwrap();
+                Ok(Val(String::from_utf8_lossy(&attr.value).into_owned()))
+            }
+        }
+        let val = element(r#"<m:begChr m:val="&lt;"/>"#).parse_as::<Val>();
+        assert_eq!(val.unwrap().0, "&lt;");
+    }
+
+    #[test]
+    fn character_references_in_text_become_characters() {
+        let elem = element("<t>&#8747;x &#x1D465;&lt;y&#10;</t>");
+        assert_eq!(
+            elem.children,
+            vec![RawXmlNode::Text("\u{222B}x \u{1D465}<y\n".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_reference_to_no_character_adds_nothing() {
+        // Past U+10FFFF, past u32, a surrogate, NUL, a control character, a
+        // signed number, no digits, and an entity nothing declares.
+        for name in [
+            "#1114112",
+            "#99999999999999999999",
+            "#xD800",
+            "#0",
+            "#x1",
+            "#+65",
+            "#",
+            "#x",
+            "bogus",
+        ] {
+            assert_eq!(resolve_reference(name), None, "{name}");
+            let elem = element(&format!("<t>a&{name};b</t>"));
+            assert_eq!(elem.children, vec![RawXmlNode::Text("ab".to_string())]);
+        }
+    }
+
+    #[test]
+    fn unescape_reads_each_reference_and_keeps_the_rest() {
+        for (raw, text) in [
+            ("plain", "plain"),
+            ("&lt;&#x2211;&amp;lt;", "<\u{2211}&lt;"),
+            ("a & b &bogus; &#0; &gt;", "a & b &bogus; &#0; >"),
+            ("&#8721", "&#8721"),
+            ("&", "&"),
+            ("&;&", "&;&"),
+        ] {
+            assert_eq!(unescape(raw), text, "{raw}");
+        }
     }
 
     #[test]
