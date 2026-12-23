@@ -11,6 +11,7 @@
 //! - Various math constructs: fractions, radicals, scripts, etc.
 
 use crate::error::{Error, Result};
+use ooxml_xml::{resolve_reference, unescape};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::io::{BufRead, Cursor};
@@ -113,7 +114,7 @@ impl MathElement {
                 }
             }
             MathElement::Nary(n) => {
-                let op = n.operator.as_deref().unwrap_or("∑");
+                let op = n.operator.as_deref().unwrap_or("∫");
                 format!(
                     "{}[{},{}]({})",
                     op,
@@ -143,7 +144,7 @@ impl MathElement {
                 format!(
                     "{}{}{}",
                     begin,
-                    inner.join(d.separator_char.as_deref().unwrap_or(",")),
+                    inner.join(d.separator_char.as_deref().unwrap_or("\u{2502}")),
                     end
                 )
             }
@@ -279,7 +280,7 @@ pub struct Radical {
 /// An n-ary operator (`<m:nary>`).
 #[derive(Debug, Clone, Default)]
 pub struct Nary {
-    /// Operator character (∑, ∫, ∏, etc.).
+    /// Operator character (∑, ∏, etc.; default: '∫'). Empty for no operator.
     pub operator: Option<String>,
     /// Subscript (lower bound).
     pub subscript: MathZone,
@@ -336,11 +337,11 @@ pub struct PreScript {
 /// A delimiter/parentheses (`<m:d>`).
 #[derive(Debug, Clone, Default)]
 pub struct Delimiter {
-    /// Beginning character (default: '(').
+    /// Beginning character (default: '('). Empty for no character.
     pub begin_char: Option<String>,
-    /// Separator character (default: ',').
+    /// Separator character (default: U+2502, '│'). Empty for no character.
     pub separator_char: Option<String>,
-    /// Ending character (default: ')').
+    /// Ending character (default: ')'). Empty for no character.
     pub end_char: Option<String>,
     /// Elements inside the delimiter.
     pub elements: Vec<MathZone>,
@@ -367,7 +368,7 @@ pub struct Function {
 /// An accent (`<m:acc>`).
 #[derive(Debug, Clone, Default)]
 pub struct Accent {
-    /// Accent character (default: combining circumflex).
+    /// Accent character (default: combining circumflex). Empty for no accent.
     pub character: Option<String>,
     /// Base expression.
     pub base: MathZone,
@@ -431,7 +432,7 @@ pub struct Limit {
 /// A group character/brace (`<m:groupChr>`).
 #[derive(Debug, Clone, Default)]
 pub struct GroupChar {
-    /// Grouping character (default: underbrace).
+    /// Grouping character (default: underbrace). Empty for no character.
     pub character: Option<String>,
     /// Position of the character.
     pub position: Option<VerticalPosition>,
@@ -491,7 +492,14 @@ impl Child<'_> {
             .attributes()
             .filter_map(|a| a.ok())
             .find(|a| matches!(a.key.as_ref(), b"m:val" | b"val"))
-            .map(|a| String::from_utf8_lossy(&a.value).into_owned())
+            .map(|a| unescape(&String::from_utf8_lossy(&a.value)).into_owned())
+    }
+
+    /// The character a property such as `m:chr` or `m:begChr` sets. Without a
+    /// value it sets none (§22.1.2.10, §22.1.2.20, §22.1.2.33, §22.1.2.95),
+    /// which is not the default an absent property leaves.
+    fn character(&self) -> Option<String> {
+        Some(self.val().unwrap_or_default())
     }
 }
 
@@ -564,6 +572,10 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         loop {
             match self.xml.read_event_into(&mut buf) {
                 Ok(Event::Text(e)) => text.push_str(&e.decode().unwrap_or_default()),
+                Ok(Event::CData(e)) => text.push_str(&e.decode().unwrap_or_default()),
+                Ok(Event::GeneralRef(e)) => {
+                    text.extend(resolve_reference(&e.decode().unwrap_or_default()));
+                }
                 Ok(Event::Start(_)) => inside += 1,
                 Ok(Event::End(_)) if inside == 0 => break,
                 Ok(Event::End(_)) => inside -= 1,
@@ -590,9 +602,6 @@ impl<'r, R: BufRead> MathReader<'r, R> {
 
     /// Adds to `out` what `child` is, if it is a run or a math object.
     fn element(&mut self, child: &Child, out: &mut Vec<MathElement>) -> Result<()> {
-        if child.empty {
-            return Ok(());
-        }
         out.push(match child.name() {
             b"r" => MathElement::Run(self.run(child)?),
             b"f" => MathElement::Fraction(self.fraction(child)?),
@@ -686,7 +695,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
                 b"e" => nary.base = math.arg(child)?,
                 b"sub" => nary.subscript = math.arg(child)?,
                 b"sup" => nary.superscript = math.arg(child)?,
-                b"chr" if child.empty => nary.operator = child.val().or(nary.operator.take()),
+                b"chr" => nary.operator = child.character(),
                 _ => {}
             }
             Ok(())
@@ -739,20 +748,12 @@ impl<'r, R: BufRead> MathReader<'r, R> {
     fn delimiter(&mut self, parent: &Child) -> Result<Delimiter> {
         let mut delimiter = Delimiter::default();
         self.children(parent, &mut |math, child| {
-            let slot = match child.name() {
-                b"e" if !child.empty => {
-                    delimiter.elements.push(math.arg(child)?);
-                    return Ok(());
-                }
-                b"begChr" => &mut delimiter.begin_char,
-                b"sepChr" => &mut delimiter.separator_char,
-                b"endChr" => &mut delimiter.end_char,
-                _ => return Ok(()),
-            };
-            if child.empty
-                && let Some(val) = child.val()
-            {
-                *slot = Some(val);
+            match child.name() {
+                b"e" => delimiter.elements.push(math.arg(child)?),
+                b"begChr" => delimiter.begin_char = child.character(),
+                b"sepChr" => delimiter.separator_char = child.character(),
+                b"endChr" => delimiter.end_char = child.character(),
+                _ => {}
             }
             Ok(())
         })?;
@@ -762,10 +763,10 @@ impl<'r, R: BufRead> MathReader<'r, R> {
     fn matrix(&mut self, parent: &Child) -> Result<Matrix> {
         let mut matrix = Matrix::default();
         self.children(parent, &mut |math, child| {
-            if child.name() == b"mr" && !child.empty {
+            if child.name() == b"mr" {
                 let mut row = Vec::new();
                 math.children(child, &mut |math, cell| {
-                    if cell.name() == b"e" && !cell.empty {
+                    if cell.name() == b"e" {
                         row.push(math.arg(cell)?);
                     }
                     Ok(())
@@ -795,7 +796,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         self.children(parent, &mut |math, child| {
             match child.name() {
                 b"e" => accent.base = math.arg(child)?,
-                b"chr" if child.empty => accent.character = child.val().or(accent.character.take()),
+                b"chr" => accent.character = child.character(),
                 _ => {}
             }
             Ok(())
@@ -806,7 +807,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
     fn equation_array(&mut self, parent: &Child) -> Result<EquationArray> {
         let mut array = EquationArray::default();
         self.children(parent, &mut |math, child| {
-            if child.name() == b"e" && !child.empty {
+            if child.name() == b"e" {
                 array.equations.push(math.arg(child)?);
             }
             Ok(())
@@ -833,7 +834,7 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         self.children(parent, &mut |math, child| {
             match child.name() {
                 b"e" => group.base = math.arg(child)?,
-                b"chr" if child.empty => group.character = child.val().or(group.character.take()),
+                b"chr" => group.character = child.character(),
                 _ => {}
             }
             Ok(())
@@ -1215,6 +1216,148 @@ mod tests {
         reader.read_event_into(&mut Vec::new()).unwrap();
         let zone = parse_math_zone_from_reader(&mut reader).unwrap();
         assert_eq!(zone.text(), "x");
+    }
+
+    /// The math in `body`, read straight from the text and through a raw
+    /// element, as a reader of unknown elements meets it. The two agree.
+    fn elements(body: &str) -> Vec<MathElement> {
+        let xml = format!("<m:oMath>{body}</m:oMath>");
+        let direct = parse_math_zone(xml.as_bytes()).unwrap();
+        let mut reader = Reader::from_str(&xml);
+        let Ok(Event::Start(start)) = reader.read_event() else {
+            panic!("no zone");
+        };
+        let raw = ooxml_xml::RawXmlElement::from_reader(&mut reader, &start).unwrap();
+        let through_raw = raw.parse_as::<MathZone>().unwrap();
+        assert_eq!(format!("{direct:?}"), format!("{through_raw:?}"));
+        direct.elements
+    }
+
+    /// The one object in `body`.
+    fn object(body: &str) -> MathElement {
+        let mut elements = elements(body);
+        assert_eq!(elements.len(), 1);
+        elements.remove(0)
+    }
+
+    fn delimiter(properties: &str, args: &str) -> Delimiter {
+        match object(&format!("<m:d><m:dPr>{properties}</m:dPr>{args}</m:d>")) {
+            MathElement::Delimiter(d) => d,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn references_in_text_are_the_characters_they_name() {
+        for (markup, text) in [
+            ("x&lt;y", "x<y"),
+            ("a&gt;0&amp;b", "a>0&b"),
+            ("&#8747;x&#x1D465;", "\u{222B}x\u{1D465}"),
+            ("a&#0;&bogus;b", "ab"),
+            ("<![CDATA[x<y&amp;]]>", "x<y&amp;"),
+        ] {
+            let run = object(&format!("<m:r><m:t>{markup}</m:t></m:r>"));
+            assert_eq!(run.text(), text, "{markup}");
+        }
+    }
+
+    #[test]
+    fn references_in_a_value_are_the_characters_they_name() {
+        let d = delimiter(
+            r#"<m:begChr m:val="&lt;"/><m:sepChr m:val="&amp;"/><m:endChr m:val="&#x232A;"/>"#,
+            "",
+        );
+        assert_eq!(d.begin_char.as_deref(), Some("<"));
+        assert_eq!(d.separator_char.as_deref(), Some("&"));
+        assert_eq!(d.end_char.as_deref(), Some("\u{232A}"));
+        for object_xml in [
+            r#"<m:nary><m:naryPr><m:chr m:val="&#8721;"/></m:naryPr></m:nary>"#,
+            r#"<m:acc><m:accPr><m:chr m:val="&#8721;"/></m:accPr></m:acc>"#,
+            r#"<m:groupChr><m:groupChrPr><m:chr m:val="&#8721;"/></m:groupChrPr></m:groupChr>"#,
+        ] {
+            assert_eq!(character(object_xml).as_deref(), Some("\u{2211}"));
+        }
+    }
+
+    /// The `m:chr` of an n-ary operator, an accent or a group character.
+    fn character(body: &str) -> Option<String> {
+        match object(body) {
+            MathElement::Nary(n) => n.operator,
+            MathElement::Accent(a) => a.character,
+            MathElement::GroupChar(g) => g.character,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_character_without_a_value_is_no_character() {
+        // Absent leaves the default to the reader of the tree.
+        let d = delimiter("", "");
+        assert_eq!(
+            (d.begin_char, d.separator_char, d.end_char),
+            (None, None, None)
+        );
+        let none = Some(String::new());
+        for (beg, sep, end) in [
+            ("<m:begChr/>", "<m:sepChr/>", "<m:endChr/>"),
+            (
+                "<m:begChr></m:begChr>",
+                "<m:sepChr></m:sepChr>",
+                "<m:endChr></m:endChr>",
+            ),
+        ] {
+            let d = delimiter(&format!("{beg}{sep}{end}"), "");
+            assert_eq!(d.begin_char, none);
+            assert_eq!(d.separator_char, none);
+            assert_eq!(d.end_char, none);
+        }
+        for (tag, properties) in [
+            ("nary", "naryPr"),
+            ("acc", "accPr"),
+            ("groupChr", "groupChrPr"),
+        ] {
+            let with = |chr: &str| {
+                character(&format!(
+                    "<m:{tag}><m:{properties}>{chr}</m:{properties}></m:{tag}>"
+                ))
+            };
+            assert_eq!(with(""), None);
+            assert_eq!(with("<m:chr/>"), none);
+            assert_eq!(with("<m:chr></m:chr>"), none);
+        }
+    }
+
+    #[test]
+    fn a_property_with_an_end_tag_reads_like_an_empty_tag() {
+        let d = delimiter(
+            r#"<m:sepChr m:val=";"></m:sepChr><m:endChr m:val="]"/>"#,
+            "",
+        );
+        assert_eq!(d.separator_char.as_deref(), Some(";"));
+        assert_eq!(d.end_char.as_deref(), Some("]"));
+    }
+
+    #[test]
+    fn an_empty_argument_keeps_its_place() {
+        let d = delimiter("", "<m:e><m:r><m:t>a</m:t></m:r></m:e><m:e/><m:e></m:e>");
+        let args: Vec<String> = d.elements.iter().map(MathZone::text).collect();
+        assert_eq!(args, ["a", "", ""]);
+
+        let matrix = object("<m:m><m:mr><m:e/><m:e><m:r><m:t>b</m:t></m:r></m:e></m:mr></m:m>");
+        assert_eq!(matrix.text(), "[, b]");
+
+        let array = object("<m:eqArr><m:e/><m:e><m:r><m:t>b</m:t></m:r></m:e></m:eqArr>");
+        assert_eq!(array.text(), "\nb");
+    }
+
+    #[test]
+    fn defaults_are_the_ones_the_format_names() {
+        let args = "<m:e><m:r><m:t>a</m:t></m:r></m:e><m:e><m:r><m:t>b</m:t></m:r></m:e>";
+        assert_eq!(
+            MathElement::Delimiter(delimiter("", args)).text(),
+            "(a\u{2502}b)"
+        );
+        assert_eq!(object("<m:nary><m:e/></m:nary>").text(), "\u{222B}[,]()");
     }
 
     #[test]
