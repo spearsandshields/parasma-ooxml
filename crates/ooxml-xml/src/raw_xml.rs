@@ -11,6 +11,11 @@ use std::io::{BufRead, Write};
 
 use crate::{Error, FromXml, ParseError, Result};
 
+/// How deep the elements of one raw tree may nest. Reading, writing, cloning
+/// and dropping a tree all recurse, so a document that nests elements without
+/// end would overflow the stack. No producer comes near this depth.
+pub const MAX_DEPTH: usize = 256;
+
 /// The character a reference stands for, given the `name` between its `&` and
 /// `;`: one of the five predefined entities, or a character number
 /// (XML 1.0 §4.1, §4.6).
@@ -168,7 +173,20 @@ impl RawXmlElement {
     /// Parse a raw XML element from a reader, starting after the opening tag.
     ///
     /// The `start` parameter should be the BytesStart event that opened this element.
+    ///
+    /// # Errors
+    /// Malformed XML, and elements nested more than [`MAX_DEPTH`] deep.
     pub fn from_reader<R: BufRead>(reader: &mut Reader<R>, start: &BytesStart) -> Result<Self> {
+        Self::read(reader, start, 1)
+    }
+
+    /// [`Self::from_reader`] for an element `depth` levels down the tree.
+    fn read<R: BufRead>(reader: &mut Reader<R>, start: &BytesStart, depth: usize) -> Result<Self> {
+        if depth > MAX_DEPTH {
+            return Err(Error::Invalid(format!(
+                "elements nested more than {MAX_DEPTH} deep"
+            )));
+        }
         let name = String::from_utf8_lossy(start.name().as_ref()).to_string();
 
         let attributes = start
@@ -195,7 +213,7 @@ impl RawXmlElement {
         loop {
             match reader.read_event_into(&mut buf) {
                 Ok(Event::Start(e)) => {
-                    let child = RawXmlElement::from_reader(reader, &e)?;
+                    let child = RawXmlElement::read(reader, &e, depth + 1)?;
                     element.children.push(RawXmlNode::Element(child));
                 }
                 Ok(Event::Empty(e)) => {
@@ -606,13 +624,17 @@ mod tests {
     }
 
     /// The element that is the whole of `xml`.
-    fn element(xml: &str) -> RawXmlElement {
+    fn read(xml: &str) -> Result<RawXmlElement> {
         let mut reader = Reader::from_str(xml);
         match reader.read_event_into(&mut Vec::new()) {
-            Ok(Event::Start(e)) => RawXmlElement::from_reader(&mut reader, &e).unwrap(),
-            Ok(Event::Empty(e)) => RawXmlElement::from_empty(&e),
+            Ok(Event::Start(e)) => RawXmlElement::from_reader(&mut reader, &e),
+            Ok(Event::Empty(e)) => Ok(RawXmlElement::from_empty(&e)),
             other => panic!("no element: {other:?}"),
         }
+    }
+
+    fn element(xml: &str) -> RawXmlElement {
+        read(xml).unwrap()
     }
 
     /// `elem` written through [`RawXmlElement::write_to`].
@@ -627,6 +649,22 @@ mod tests {
         let mut out = String::new();
         std::io::Read::read_to_string(&mut RawXmlStreamReader::new(elem), &mut out).unwrap();
         out
+    }
+
+    /// `depth` elements, each inside the one before.
+    fn nested(depth: usize) -> String {
+        "<a>".repeat(depth) + &"</a>".repeat(depth)
+    }
+
+    #[test]
+    fn an_element_nested_past_the_limit_is_an_error() {
+        let deepest = nested(MAX_DEPTH);
+        assert_eq!(streamed(&element(&deepest)), deepest);
+        assert!(matches!(
+            read(&nested(MAX_DEPTH + 1)),
+            Err(Error::Invalid(_))
+        ));
+        assert!(matches!(read(&nested(1_000_000)), Err(Error::Invalid(_))));
     }
 
     #[test]
