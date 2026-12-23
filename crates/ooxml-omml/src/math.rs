@@ -673,8 +673,9 @@ pub struct Accent {
 pub struct Bar {
     /// Base expression.
     pub base: MathZone,
-    /// Where the bar is (`m:pos`): below, but above in a bar with no
-    /// `m:barPr` (§22.1.2.8, §22.1.2.84).
+    /// Where the bar is (`m:pos`): below unless the file says otherwise
+    /// (§22.1.2.84). §22.1.2.8 has a bar with no `m:barPr` above, which Word does
+    /// not follow.
     pub position: VerticalPosition,
     /// Word's formatting of its control characters (`m:ctrlPr`, §22.1.2.23).
     pub control: Option<WordProperties>,
@@ -684,7 +685,7 @@ impl Default for Bar {
     fn default() -> Self {
         Bar {
             base: MathZone::default(),
-            position: VerticalPosition::Top,
+            position: VerticalPosition::Bottom,
             control: None,
         }
     }
@@ -1428,7 +1429,6 @@ impl<'r, R: BufRead> MathReader<'r, R> {
         let control = self.object(parent, &mut |math, child| {
             match child.name() {
                 b"e" => bar.base = math.arg(child)?,
-                b"barPr" => bar.position = VerticalPosition::Bottom,
                 b"pos" => bar.position = child.position(),
                 _ => {}
             }
@@ -1660,10 +1660,8 @@ fn serialize_math_element(element: &MathElement, xml: &mut String) {
         }),
         MathElement::Bar(b) => push_element(xml, "bar", |xml| {
             push_object_properties(xml, "barPr", &b.control, |xml| {
-                // With an `m:barPr` and no `m:pos` it would be below.
-                if b.position != Bar::default().position || b.control.is_some() {
-                    push_property(xml, "pos", b.position.to_xml_value());
-                }
+                // Always: §22.1.2.8 and §22.1.2.84 differ on where a bar without it is.
+                push_property(xml, "pos", b.position.to_xml_value());
             });
             push_argument(xml, "e", &b.base);
         }),
@@ -2482,13 +2480,13 @@ mod tests {
         });
     }
 
-    /// §22.1.2.8 puts a bar without `m:barPr` above, and §22.1.2.84 one whose
-    /// `m:pos` is absent or has no value below.
+    /// A bar is below unless its `m:pos` says otherwise (§22.1.2.84), with no
+    /// `m:barPr` too, against §22.1.2.8.
     #[test]
     fn a_bar_stands_above_or_below() {
         use VerticalPosition::{Bottom, Top};
         for (xml, expected) in [
-            ("", Top),
+            ("", Bottom),
             ("<m:barPr/>", Bottom),
             ("<m:barPr><m:pos/></m:barPr>", Bottom),
             (r#"<m:barPr><m:pos m:val="top"/></m:barPr>"#, Top),
@@ -2790,7 +2788,7 @@ mod tests {
         ));
         round_trips(concat!(
             r#"<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg></m:deg><m:e></m:e></m:rad>"#,
-            r#"<m:bar><m:e></m:e></m:bar>"#,
+            r#"<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e></m:e></m:bar>"#,
             r#"<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr><m:e></m:e></m:bar>"#,
             r#"<m:groupChr><m:groupChrPr><m:chr m:val="x"/><m:pos m:val="top"/>"#,
             r#"<m:vertJc m:val="bot"/></m:groupChrPr><m:e></m:e></m:groupChr>"#,
