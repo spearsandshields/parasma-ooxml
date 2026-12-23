@@ -12,7 +12,7 @@
 
 use crate::error::{Error, Result};
 use quick_xml::Reader;
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 use std::io::{BufRead, Cursor};
 
 /// A math zone (`<m:oMath>`).
@@ -39,7 +39,7 @@ impl MathZone {
 impl ooxml_xml::FromXml for MathZone {
     fn from_xml<R: BufRead>(
         reader: &mut Reader<R>,
-        _start_tag: &quick_xml::events::BytesStart,
+        _start_tag: &BytesStart,
         is_empty: bool,
     ) -> std::result::Result<Self, ooxml_xml::ParseError> {
         if is_empty {
@@ -458,755 +458,388 @@ pub fn parse_math_zone(xml: &[u8]) -> Result<MathZone> {
     parse_math_zone_from_reader(&mut reader)
 }
 
-/// Parse an OMML math zone from a reader.
+/// Parse an OMML math zone from a reader that stands before the zone's start
+/// tag or just after it.
 pub fn parse_math_zone_from_reader<R: BufRead>(reader: &mut Reader<R>) -> Result<MathZone> {
-    let mut buf = Vec::new();
     let mut zone = MathZone::new();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if let Some(element) = parse_math_element_start(name, reader)? {
-                    zone.elements.push(element);
-                }
-            }
-            Ok(Event::Empty(e)) => {
-                // Handle self-closing elements if needed
-                let _ = e;
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:oMath" || name.as_ref() == b"oMath" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
+    let mut math = MathReader {
+        xml: reader,
+        depth: 0,
+        closed: 0,
+    };
+    math.content(&mut |math, child| math.element(child, &mut zone.elements))?;
     Ok(zone)
 }
 
-/// Parse a math element from its start tag.
-fn parse_math_element_start<R: BufRead>(
-    name: &[u8],
-    reader: &mut Reader<R>,
-) -> Result<Option<MathElement>> {
-    match name {
-        b"m:r" | b"r" => Ok(Some(MathElement::Run(parse_math_run(reader)?))),
-        b"m:f" | b"f" => Ok(Some(MathElement::Fraction(parse_fraction(reader)?))),
-        b"m:rad" | b"rad" => Ok(Some(MathElement::Radical(parse_radical(reader)?))),
-        b"m:nary" | b"nary" => Ok(Some(MathElement::Nary(parse_nary(reader)?))),
-        b"m:sSub" | b"sSub" => Ok(Some(MathElement::Subscript(parse_script(
-            reader, b"m:sSub",
-        )?))),
-        b"m:sSup" | b"sSup" => Ok(Some(MathElement::Superscript(parse_script(
-            reader, b"m:sSup",
-        )?))),
-        b"m:sSubSup" | b"sSubSup" => Ok(Some(MathElement::SubSuperscript(parse_sub_superscript(
-            reader,
-        )?))),
-        b"m:sPre" | b"sPre" => Ok(Some(MathElement::PreScript(parse_pre_script(reader)?))),
-        b"m:d" | b"d" => Ok(Some(MathElement::Delimiter(parse_delimiter(reader)?))),
-        b"m:m" | b"m" => Ok(Some(MathElement::Matrix(parse_matrix(reader)?))),
-        b"m:func" | b"func" => Ok(Some(MathElement::Function(parse_function(reader)?))),
-        b"m:acc" | b"acc" => Ok(Some(MathElement::Accent(parse_accent(reader)?))),
-        b"m:bar" | b"bar" => Ok(Some(MathElement::Bar(parse_bar(reader)?))),
-        b"m:box" | b"box" => Ok(Some(MathElement::Box(parse_math_box(reader)?))),
-        b"m:borderBox" | b"borderBox" => {
-            Ok(Some(MathElement::BorderBox(parse_border_box(reader)?)))
-        }
-        b"m:eqArr" | b"eqArr" => Ok(Some(MathElement::EquationArray(parse_equation_array(
-            reader,
-        )?))),
-        b"m:limLow" | b"limLow" => Ok(Some(MathElement::LowerLimit(parse_limit(
-            reader,
-            b"m:limLow",
-        )?))),
-        b"m:limUpp" | b"limUpp" => Ok(Some(MathElement::UpperLimit(parse_limit(
-            reader,
-            b"m:limUpp",
-        )?))),
-        b"m:groupChr" | b"groupChr" => Ok(Some(MathElement::GroupChar(parse_group_char(reader)?))),
-        b"m:phant" | b"phant" => Ok(Some(MathElement::Phantom(parse_phantom(reader)?))),
-        _ => Ok(None),
+/// A child element the reader has just opened.
+struct Child<'b> {
+    tag: BytesStart<'b>,
+    /// Written as an empty-element tag, so there is no end tag to come.
+    empty: bool,
+}
+
+impl Child<'_> {
+    /// The element's name without the `m:` prefix. Another prefix stays on.
+    fn name(&self) -> &[u8] {
+        let name = self.tag.name().into_inner();
+        name.strip_prefix(b"m:").unwrap_or(name)
+    }
+
+    /// The `m:val` attribute.
+    fn val(&self) -> Option<String> {
+        self.tag
+            .attributes()
+            .filter_map(|a| a.ok())
+            .find(|a| matches!(a.key.as_ref(), b"m:val" | b"val"))
+            .map(|a| String::from_utf8_lossy(&a.value).into_owned())
     }
 }
 
-/// Parse a math run.
-fn parse_math_run<R: BufRead>(reader: &mut Reader<R>) -> Result<MathRun> {
-    let mut buf = Vec::new();
-    let mut run = MathRun::default();
-    let mut in_text = false;
+/// What [`MathReader::children`] calls with each child element.
+type OnChild<'f, 'r, R> = dyn FnMut(&mut MathReader<'r, R>, &Child) -> Result<()> + 'f;
 
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:t" || name.as_ref() == b"t" {
-                    in_text = true;
-                }
-            }
-            Ok(Event::Text(e)) if in_text => {
-                run.text.push_str(&e.decode().unwrap_or_default());
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:t" || name == b"t" {
-                    in_text = false;
-                } else if name == b"m:r" || name == b"r" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(run)
+/// Reads math objects, each from just after its start tag to its end tag.
+struct MathReader<'r, R: BufRead> {
+    xml: &'r mut Reader<R>,
+    /// How many arguments the reader is inside.
+    depth: usize,
+    /// How many elements have been read to their end tag.
+    closed: usize,
 }
 
-/// Parse math argument (content inside m:e, m:num, m:den, etc.).
-fn parse_math_arg<R: BufRead>(reader: &mut Reader<R>, end_tag: &[u8]) -> Result<MathZone> {
-    let mut buf = Vec::new();
-    let mut zone = MathZone::new();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if let Some(element) = parse_math_element_start(name, reader)? {
-                    zone.elements.push(element);
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == end_tag {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
+impl<'r, R: BufRead> MathReader<'r, R> {
+    /// Calls `on_child` with every child of `parent`.
+    fn children(&mut self, parent: &Child, on_child: &mut OnChild<'_, 'r, R>) -> Result<()> {
+        if parent.empty {
+            return Ok(());
         }
-        buf.clear();
+        self.content(on_child)
     }
 
-    Ok(zone)
-}
-
-/// Parse a fraction.
-fn parse_fraction<R: BufRead>(reader: &mut Reader<R>) -> Result<Fraction> {
-    let mut buf = Vec::new();
-    let mut fraction = Fraction::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:num" | b"num" => fraction.numerator = parse_math_arg(reader, name)?,
-                    b"m:den" | b"den" => fraction.denominator = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:f" || name.as_ref() == b"f" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(fraction)
-}
-
-/// Parse a radical.
-fn parse_radical<R: BufRead>(reader: &mut Reader<R>) -> Result<Radical> {
-    let mut buf = Vec::new();
-    let mut radical = Radical::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => radical.base = parse_math_arg(reader, name)?,
-                    b"m:deg" | b"deg" => radical.degree = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:rad" || name.as_ref() == b"rad" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(radical)
-}
-
-/// Parse an n-ary operator.
-fn parse_nary<R: BufRead>(reader: &mut Reader<R>) -> Result<Nary> {
-    let mut buf = Vec::new();
-    let mut nary = Nary::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => nary.base = parse_math_arg(reader, name)?,
-                    b"m:sub" | b"sub" => nary.subscript = parse_math_arg(reader, name)?,
-                    b"m:sup" | b"sup" => nary.superscript = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::Empty(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:chr" || name.as_ref() == b"chr" {
-                    for attr in e.attributes().filter_map(|a| a.ok()) {
-                        if attr.key.as_ref() == b"m:val" || attr.key.as_ref() == b"val" {
-                            nary.operator = Some(String::from_utf8_lossy(&attr.value).into_owned());
-                        }
+    /// Calls `on_child` with every child of the element that is open, and
+    /// reads its end tag. A child whose own children `on_child` leaves unread
+    /// is a wrapper: they count as children here. That is how the properties
+    /// in an `m:fPr` reach the fraction, and a run in a `w:ins` its argument.
+    fn content(&mut self, on_child: &mut OnChild<'_, 'r, R>) -> Result<()> {
+        let mut buf = Vec::new();
+        let mut wrappers = 0usize;
+        loop {
+            match self.xml.read_event_into(&mut buf) {
+                Ok(Event::Start(tag)) => {
+                    let closed = self.closed;
+                    on_child(self, &Child { tag, empty: false })?;
+                    if self.closed == closed {
+                        wrappers += 1;
                     }
                 }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:nary" || name.as_ref() == b"nary" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(nary)
-}
-
-/// Parse a script (subscript or superscript).
-fn parse_script<R: BufRead>(reader: &mut Reader<R>, end_tag: &[u8]) -> Result<Script> {
-    let mut buf = Vec::new();
-    let mut script = Script::default();
-    let end_local = if end_tag.starts_with(b"m:") {
-        &end_tag[2..]
-    } else {
-        end_tag
-    };
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => script.base = parse_math_arg(reader, name)?,
-                    b"m:sub" | b"sub" | b"m:sup" | b"sup" => {
-                        script.script = parse_math_arg(reader, name)?
+                Ok(Event::Empty(tag)) => on_child(self, &Child { tag, empty: true })?,
+                Ok(Event::End(tag)) => {
+                    // The zone also ends here when its own start tag was still
+                    // to come, and so counts as a wrapper.
+                    let zone =
+                        self.depth == 0 && matches!(tag.name().as_ref(), b"m:oMath" | b"oMath");
+                    if wrappers == 0 || zone {
+                        break;
                     }
-                    _ => {}
+                    wrappers -= 1;
                 }
+                Ok(Event::Eof) => break,
+                Err(e) => return Err(Error::Xml(e)),
+                _ => {}
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == end_tag || name == end_local {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
+            buf.clear();
         }
-        buf.clear();
+        self.closed += 1;
+        Ok(())
     }
 
-    Ok(script)
-}
-
-/// Parse combined subscript and superscript.
-fn parse_sub_superscript<R: BufRead>(reader: &mut Reader<R>) -> Result<SubSuperscript> {
-    let mut buf = Vec::new();
-    let mut result = SubSuperscript::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => result.base = parse_math_arg(reader, name)?,
-                    b"m:sub" | b"sub" => result.subscript = parse_math_arg(reader, name)?,
-                    b"m:sup" | b"sup" => result.superscript = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:sSubSup" || name.as_ref() == b"sSubSup" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
+    /// The text of `parent`.
+    fn text(&mut self, parent: &Child) -> Result<String> {
+        let mut text = String::new();
+        if parent.empty {
+            return Ok(text);
         }
-        buf.clear();
+        let mut buf = Vec::new();
+        let mut inside = 0usize;
+        loop {
+            match self.xml.read_event_into(&mut buf) {
+                Ok(Event::Text(e)) => text.push_str(&e.decode().unwrap_or_default()),
+                Ok(Event::Start(_)) => inside += 1,
+                Ok(Event::End(_)) if inside == 0 => break,
+                Ok(Event::End(_)) => inside -= 1,
+                Ok(Event::Eof) => break,
+                Err(e) => return Err(Error::Xml(e)),
+                _ => {}
+            }
+            buf.clear();
+        }
+        self.closed += 1;
+        Ok(text)
     }
 
-    Ok(result)
-}
-
-/// Parse pre-script.
-fn parse_pre_script<R: BufRead>(reader: &mut Reader<R>) -> Result<PreScript> {
-    let mut buf = Vec::new();
-    let mut result = PreScript::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => result.base = parse_math_arg(reader, name)?,
-                    b"m:sub" | b"sub" => result.subscript = parse_math_arg(reader, name)?,
-                    b"m:sup" | b"sup" => result.superscript = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:sPre" || name.as_ref() == b"sPre" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+    /// The math in an argument such as `m:e` or `m:num`.
+    fn arg(&mut self, arg: &Child) -> Result<MathZone> {
+        let mut zone = MathZone::new();
+        self.depth += 1;
+        self.children(arg, &mut |math, child| {
+            math.element(child, &mut zone.elements)
+        })?;
+        self.depth -= 1;
+        Ok(zone)
     }
 
-    Ok(result)
-}
+    /// Adds to `out` what `child` is, if it is a run or a math object.
+    fn element(&mut self, child: &Child, out: &mut Vec<MathElement>) -> Result<()> {
+        if child.empty {
+            return Ok(());
+        }
+        out.push(match child.name() {
+            b"r" => MathElement::Run(self.run(child)?),
+            b"f" => MathElement::Fraction(self.fraction(child)?),
+            b"rad" => MathElement::Radical(self.radical(child)?),
+            b"nary" => MathElement::Nary(self.nary(child)?),
+            b"sSub" => MathElement::Subscript(self.script(child)?),
+            b"sSup" => MathElement::Superscript(self.script(child)?),
+            b"sSubSup" => MathElement::SubSuperscript(self.sub_superscript(child)?),
+            b"sPre" => MathElement::PreScript(self.pre_script(child)?),
+            b"d" => MathElement::Delimiter(self.delimiter(child)?),
+            b"m" => MathElement::Matrix(self.matrix(child)?),
+            b"func" => MathElement::Function(self.function(child)?),
+            b"acc" => MathElement::Accent(self.accent(child)?),
+            b"bar" => MathElement::Bar(Bar {
+                base: self.base(child)?,
+                ..Bar::default()
+            }),
+            b"box" => MathElement::Box(MathBox {
+                content: self.base(child)?,
+            }),
+            b"borderBox" => MathElement::BorderBox(BorderBox {
+                content: self.base(child)?,
+                ..BorderBox::default()
+            }),
+            b"eqArr" => MathElement::EquationArray(self.equation_array(child)?),
+            b"limLow" => MathElement::LowerLimit(self.limit(child)?),
+            b"limUpp" => MathElement::UpperLimit(self.limit(child)?),
+            b"groupChr" => MathElement::GroupChar(self.group_char(child)?),
+            b"phant" => MathElement::Phantom(Phantom {
+                content: self.base(child)?,
+                ..Phantom::default()
+            }),
+            _ => return Ok(()),
+        });
+        Ok(())
+    }
 
-/// Parse a delimiter.
-fn parse_delimiter<R: BufRead>(reader: &mut Reader<R>) -> Result<Delimiter> {
-    let mut buf = Vec::new();
-    let mut delimiter = Delimiter::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    delimiter.elements.push(parse_math_arg(reader, name)?);
-                }
+    fn run(&mut self, parent: &Child) -> Result<MathRun> {
+        let mut run = MathRun::default();
+        self.children(parent, &mut |math, child| {
+            if child.name() == b"t" {
+                run.text.push_str(&math.text(child)?);
             }
-            Ok(Event::Empty(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                for attr in e.attributes().filter_map(|a| a.ok()) {
-                    let val = String::from_utf8_lossy(&attr.value).into_owned();
-                    if attr.key.as_ref() == b"m:val" || attr.key.as_ref() == b"val" {
-                        match name {
-                            b"m:begChr" | b"begChr" => delimiter.begin_char = Some(val),
-                            b"m:sepChr" | b"sepChr" => delimiter.separator_char = Some(val),
-                            b"m:endChr" | b"endChr" => delimiter.end_char = Some(val),
-                            _ => {}
-                        }
+            Ok(())
+        })?;
+        Ok(run)
+    }
+
+    /// The `m:e` of an object that has no other part.
+    fn base(&mut self, parent: &Child) -> Result<MathZone> {
+        let mut base = MathZone::new();
+        self.children(parent, &mut |math, child| {
+            if child.name() == b"e" {
+                base = math.arg(child)?;
+            }
+            Ok(())
+        })?;
+        Ok(base)
+    }
+
+    fn fraction(&mut self, parent: &Child) -> Result<Fraction> {
+        let mut fraction = Fraction::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"num" => fraction.numerator = math.arg(child)?,
+                b"den" => fraction.denominator = math.arg(child)?,
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(fraction)
+    }
+
+    fn radical(&mut self, parent: &Child) -> Result<Radical> {
+        let mut radical = Radical::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => radical.base = math.arg(child)?,
+                b"deg" => radical.degree = math.arg(child)?,
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(radical)
+    }
+
+    fn nary(&mut self, parent: &Child) -> Result<Nary> {
+        let mut nary = Nary::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => nary.base = math.arg(child)?,
+                b"sub" => nary.subscript = math.arg(child)?,
+                b"sup" => nary.superscript = math.arg(child)?,
+                b"chr" if child.empty => nary.operator = child.val().or(nary.operator.take()),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(nary)
+    }
+
+    /// `m:sSub` or `m:sSup`.
+    fn script(&mut self, parent: &Child) -> Result<Script> {
+        let mut script = Script::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => script.base = math.arg(child)?,
+                b"sub" | b"sup" => script.script = math.arg(child)?,
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(script)
+    }
+
+    fn sub_superscript(&mut self, parent: &Child) -> Result<SubSuperscript> {
+        let mut scripts = SubSuperscript::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => scripts.base = math.arg(child)?,
+                b"sub" => scripts.subscript = math.arg(child)?,
+                b"sup" => scripts.superscript = math.arg(child)?,
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(scripts)
+    }
+
+    fn pre_script(&mut self, parent: &Child) -> Result<PreScript> {
+        let mut scripts = PreScript::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => scripts.base = math.arg(child)?,
+                b"sub" => scripts.subscript = math.arg(child)?,
+                b"sup" => scripts.superscript = math.arg(child)?,
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(scripts)
+    }
+
+    fn delimiter(&mut self, parent: &Child) -> Result<Delimiter> {
+        let mut delimiter = Delimiter::default();
+        self.children(parent, &mut |math, child| {
+            let slot = match child.name() {
+                b"e" if !child.empty => {
+                    delimiter.elements.push(math.arg(child)?);
+                    return Ok(());
+                }
+                b"begChr" => &mut delimiter.begin_char,
+                b"sepChr" => &mut delimiter.separator_char,
+                b"endChr" => &mut delimiter.end_char,
+                _ => return Ok(()),
+            };
+            if child.empty
+                && let Some(val) = child.val()
+            {
+                *slot = Some(val);
+            }
+            Ok(())
+        })?;
+        Ok(delimiter)
+    }
+
+    fn matrix(&mut self, parent: &Child) -> Result<Matrix> {
+        let mut matrix = Matrix::default();
+        self.children(parent, &mut |math, child| {
+            if child.name() == b"mr" && !child.empty {
+                let mut row = Vec::new();
+                math.children(child, &mut |math, cell| {
+                    if cell.name() == b"e" && !cell.empty {
+                        row.push(math.arg(cell)?);
                     }
-                }
+                    Ok(())
+                })?;
+                matrix.rows.push(row);
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:d" || name.as_ref() == b"d" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(matrix)
     }
 
-    Ok(delimiter)
-}
-
-/// Parse a matrix.
-fn parse_matrix<R: BufRead>(reader: &mut Reader<R>) -> Result<Matrix> {
-    let mut buf = Vec::new();
-    let mut matrix = Matrix::default();
-    let mut current_row: Vec<MathZone> = Vec::new();
-    let mut in_row = false;
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:mr" | b"mr" => {
-                        in_row = true;
-                        current_row = Vec::new();
-                    }
-                    b"m:e" | b"e" if in_row => {
-                        current_row.push(parse_math_arg(reader, name)?);
-                    }
-                    _ => {}
-                }
+    fn function(&mut self, parent: &Child) -> Result<Function> {
+        let mut function = Function::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"fName" => function.name = math.arg(child)?,
+                b"e" => function.argument = math.arg(child)?,
+                _ => {}
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:mr" | b"mr" => {
-                        matrix.rows.push(std::mem::take(&mut current_row));
-                        in_row = false;
-                    }
-                    b"m:m" => break,
-                    _ => {}
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(function)
     }
 
-    Ok(matrix)
-}
-
-/// Parse a function.
-fn parse_function<R: BufRead>(reader: &mut Reader<R>) -> Result<Function> {
-    let mut buf = Vec::new();
-    let mut function = Function::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:fName" | b"fName" => function.name = parse_math_arg(reader, name)?,
-                    b"m:e" | b"e" => function.argument = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
+    fn accent(&mut self, parent: &Child) -> Result<Accent> {
+        let mut accent = Accent::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => accent.base = math.arg(child)?,
+                b"chr" if child.empty => accent.character = child.val().or(accent.character.take()),
+                _ => {}
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:func" || name.as_ref() == b"func" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(accent)
     }
 
-    Ok(function)
-}
-
-/// Parse an accent.
-fn parse_accent<R: BufRead>(reader: &mut Reader<R>) -> Result<Accent> {
-    let mut buf = Vec::new();
-    let mut accent = Accent::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    accent.base = parse_math_arg(reader, name)?;
-                }
+    fn equation_array(&mut self, parent: &Child) -> Result<EquationArray> {
+        let mut array = EquationArray::default();
+        self.children(parent, &mut |math, child| {
+            if child.name() == b"e" && !child.empty {
+                array.equations.push(math.arg(child)?);
             }
-            Ok(Event::Empty(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:chr" || name.as_ref() == b"chr" {
-                    for attr in e.attributes().filter_map(|a| a.ok()) {
-                        if attr.key.as_ref() == b"m:val" || attr.key.as_ref() == b"val" {
-                            accent.character =
-                                Some(String::from_utf8_lossy(&attr.value).into_owned());
-                        }
-                    }
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:acc" || name.as_ref() == b"acc" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(array)
     }
 
-    Ok(accent)
-}
-
-/// Parse a bar.
-fn parse_bar<R: BufRead>(reader: &mut Reader<R>) -> Result<Bar> {
-    let mut buf = Vec::new();
-    let mut bar = Bar::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    bar.base = parse_math_arg(reader, name)?;
-                }
+    /// `m:limLow` or `m:limUpp`.
+    fn limit(&mut self, parent: &Child) -> Result<Limit> {
+        let mut limit = Limit::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => limit.base = math.arg(child)?,
+                b"lim" => limit.limit = math.arg(child)?,
+                _ => {}
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:bar" || name.as_ref() == b"bar" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(limit)
     }
 
-    Ok(bar)
-}
-
-/// Parse a math box.
-fn parse_math_box<R: BufRead>(reader: &mut Reader<R>) -> Result<MathBox> {
-    let mut buf = Vec::new();
-    let mut result = MathBox::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    result.content = parse_math_arg(reader, name)?;
-                }
+    fn group_char(&mut self, parent: &Child) -> Result<GroupChar> {
+        let mut group = GroupChar::default();
+        self.children(parent, &mut |math, child| {
+            match child.name() {
+                b"e" => group.base = math.arg(child)?,
+                b"chr" if child.empty => group.character = child.val().or(group.character.take()),
+                _ => {}
             }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:box" || name.as_ref() == b"box" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
+            Ok(())
+        })?;
+        Ok(group)
     }
-
-    Ok(result)
-}
-
-/// Parse a border box.
-fn parse_border_box<R: BufRead>(reader: &mut Reader<R>) -> Result<BorderBox> {
-    let mut buf = Vec::new();
-    let mut result = BorderBox::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    result.content = parse_math_arg(reader, name)?;
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:borderBox" || name.as_ref() == b"borderBox" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(result)
-}
-
-/// Parse an equation array.
-fn parse_equation_array<R: BufRead>(reader: &mut Reader<R>) -> Result<EquationArray> {
-    let mut buf = Vec::new();
-    let mut result = EquationArray::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    result.equations.push(parse_math_arg(reader, name)?);
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:eqArr" || name.as_ref() == b"eqArr" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(result)
-}
-
-/// Parse a limit.
-fn parse_limit<R: BufRead>(reader: &mut Reader<R>, end_tag: &[u8]) -> Result<Limit> {
-    let mut buf = Vec::new();
-    let mut result = Limit::default();
-    let end_local = if end_tag.starts_with(b"m:") {
-        &end_tag[2..]
-    } else {
-        end_tag
-    };
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                match name {
-                    b"m:e" | b"e" => result.base = parse_math_arg(reader, name)?,
-                    b"m:lim" | b"lim" => result.limit = parse_math_arg(reader, name)?,
-                    _ => {}
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == end_tag || name == end_local {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(result)
-}
-
-/// Parse a group character.
-fn parse_group_char<R: BufRead>(reader: &mut Reader<R>) -> Result<GroupChar> {
-    let mut buf = Vec::new();
-    let mut result = GroupChar::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    result.base = parse_math_arg(reader, name)?;
-                }
-            }
-            Ok(Event::Empty(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:chr" || name.as_ref() == b"chr" {
-                    for attr in e.attributes().filter_map(|a| a.ok()) {
-                        if attr.key.as_ref() == b"m:val" || attr.key.as_ref() == b"val" {
-                            result.character =
-                                Some(String::from_utf8_lossy(&attr.value).into_owned());
-                        }
-                    }
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:groupChr" || name.as_ref() == b"groupChr" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(result)
-}
-
-/// Parse a phantom.
-fn parse_phantom<R: BufRead>(reader: &mut Reader<R>) -> Result<Phantom> {
-    let mut buf = Vec::new();
-    let mut result = Phantom::default();
-
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(e)) => {
-                let name = e.name();
-                let name = name.as_ref();
-                if name == b"m:e" || name == b"e" {
-                    result.content = parse_math_arg(reader, name)?;
-                }
-            }
-            Ok(Event::End(e)) => {
-                let name = e.name();
-                if name.as_ref() == b"m:phant" || name.as_ref() == b"phant" {
-                    break;
-                }
-            }
-            Ok(Event::Eof) => break,
-            Err(e) => return Err(Error::Xml(e)),
-            _ => {}
-        }
-        buf.clear();
-    }
-
-    Ok(result)
 }
 
 // ============================================================================
@@ -1565,6 +1198,23 @@ mod tests {
 
         let zone = parse_math_zone(xml.as_bytes()).unwrap();
         assert_eq!(zone.text(), "(a+b)");
+    }
+
+    #[test]
+    fn an_unprefixed_matrix_ends_at_its_own_end_tag() {
+        let xml = "<oMath><m><mr><e><r><t>1</t></r></e></mr></m><r><t>x</t></r></oMath>";
+        assert_eq!(parse_math_zone(xml.as_bytes()).unwrap().text(), "[1]x");
+    }
+
+    #[test]
+    fn a_zone_reads_the_same_from_before_or_after_its_start_tag() {
+        let xml =
+            "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath><m:oMath><m:r><m:t>y</m:t></m:r></m:oMath>";
+        assert_eq!(parse_math_zone(xml.as_bytes()).unwrap().text(), "x");
+        let mut reader = Reader::from_str(xml);
+        reader.read_event_into(&mut Vec::new()).unwrap();
+        let zone = parse_math_zone_from_reader(&mut reader).unwrap();
+        assert_eq!(zone.text(), "x");
     }
 
     #[test]
