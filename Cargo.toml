@@ -14,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.1-alpha.2.parasma.5"
+version = "0.1.1-alpha.2.parasma.6"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/spearsandshields/parasma-ooxml"
@@ -22,14 +22,14 @@ readme = "README.md"
 
 [workspace.dependencies]
 # Internal crates
-ooxml-opc = { path = "crates/ooxml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-xml = { path = "crates/ooxml-xml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-dml = { path = "crates/ooxml-dml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-wml = { path = "crates/ooxml-wml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-sml = { path = "crates/ooxml-sml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-pml = { path = "crates/ooxml-pml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-omml = { path = "crates/ooxml-omml", version = "0.1.1-alpha.2.parasma.5" }
-ooxml-codegen = { path = "crates/ooxml-codegen", version = "0.1.1-alpha.2.parasma.5" }
+ooxml-opc = { path = "crates/ooxml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-xml = { path = "crates/ooxml-xml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-dml = { path = "crates/ooxml-dml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-wml = { path = "crates/ooxml-wml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-sml = { path = "crates/ooxml-sml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-pml = { path = "crates/ooxml-pml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-omml = { path = "crates/ooxml-omml", version = "0.1.1-alpha.2.parasma.6" }
+ooxml-codegen = { path = "crates/ooxml-codegen", version = "0.1.1-alpha.2.parasma.6" }
 ooxml-corpus = { path = "crates/ooxml-corpus" }
 
 # External dependencies
