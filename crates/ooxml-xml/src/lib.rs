@@ -5,6 +5,7 @@
 
 use quick_xml::events::{BytesEnd, BytesStart};
 use quick_xml::{Reader, Writer};
+use std::borrow::Cow;
 use std::io::{BufRead, Write};
 
 mod raw_xml;
@@ -39,10 +40,34 @@ pub enum ParseError {
     RawXml(#[from] Error),
     #[error("unexpected element: {0}")]
     UnexpectedElement(String),
+    /// An attribute or a child without which the element says nothing. It is
+    /// raised when the element has been read to its end, so [`kept`] can go on
+    /// after it.
     #[error("missing attribute: {0}")]
-    MissingAttribute(String),
+    MissingAttribute(&'static str),
     #[error("invalid value: {0}")]
     InvalidValue(String),
+}
+
+/// What was read of a child element, and `None` for one that lacks what it needs
+/// to say something. Only that element is left out: its parent and the elements
+/// beside it are read on.
+pub fn kept<T>(
+    read: std::result::Result<T, ParseError>,
+) -> std::result::Result<Option<T>, ParseError> {
+    match read {
+        Err(ParseError::MissingAttribute(_)) => Ok(None),
+        read => read.map(Some),
+    }
+}
+
+/// The text of an attribute whose value stands in the file as `value`: its
+/// references are read.
+pub fn attribute_text(value: &[u8]) -> Cow<'_, str> {
+    match String::from_utf8_lossy(value) {
+        Cow::Borrowed(text) => unescape(text),
+        Cow::Owned(text) => Cow::Owned(unescape(&text).into_owned()),
+    }
 }
 
 /// Error type for XML serialization (used by generated serializers).
@@ -137,5 +162,31 @@ impl<T: ToXml> ToXml for Box<T> {
         writer: &mut Writer<W>,
     ) -> std::result::Result<(), SerializeError> {
         (**self).write_element(tag, writer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_element_that_lacks_something_is_left_out() {
+        assert_eq!(kept(Ok(1)).unwrap(), Some(1));
+        assert_eq!(
+            kept::<i32>(Err(ParseError::MissingAttribute("val"))).unwrap(),
+            None
+        );
+        assert!(kept::<i32>(Err(ParseError::InvalidValue("x".into()))).is_err());
+    }
+
+    #[test]
+    fn an_attribute_is_read_with_its_references() {
+        assert_eq!(
+            attribute_text(b"a &amp;amp; &#8364; &#x20AC;"),
+            "a &amp; \u{20AC} \u{20AC}"
+        );
+        assert_eq!(attribute_text(b"R&D"), "R&D");
+        assert_eq!(attribute_text(b"\xff&lt;"), "\u{FFFD}<");
+        assert!(matches!(attribute_text(b"plain"), Cow::Borrowed("plain")));
     }
 }

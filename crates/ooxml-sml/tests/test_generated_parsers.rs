@@ -282,3 +282,87 @@ fn col_letter(col: usize) -> String {
     }
     result
 }
+
+// ─── Files that lack something the schema requires ───
+
+#[test]
+fn a_rule_without_its_priority_is_read() {
+    let rules = r#"<conditionalFormatting sqref="A1"><cfRule type="expression"><formula>1</formula></cfRule><cfRule type="top10" priority="2"/></conditionalFormatting>"#;
+    let rules: ConditionalFormatting = parse_from_xml(rules).unwrap();
+    let priorities: Vec<i32> = rules.cf_rule.iter().map(|rule| rule.priority).collect();
+    assert_eq!(priorities, [0, 2]);
+}
+
+#[test]
+fn a_threshold_without_a_known_type_is_left_out_alone() {
+    let scale = r#"<colorScale><cfvo/><cfvo type="no such"/><cfvo type="max" val="1"/><color rgb="FF000000"/></colorScale>"#;
+    let scale: ColorScale = parse_from_xml(scale).unwrap();
+    assert_eq!(scale.cfvo.len(), 1);
+    assert_eq!(scale.color.len(), 1);
+}
+
+#[test]
+fn a_data_bar_without_its_colour_is_read() {
+    let bar: DataBar =
+        parse_from_xml(r#"<dataBar minLength="5"><cfvo type="min"/></dataBar>"#).unwrap();
+    assert_eq!((bar.min_length, bar.cfvo.len()), (Some(5), 1));
+}
+
+#[test]
+fn a_part_of_a_table_style_that_is_not_known_is_left_out_alone() {
+    let style = r#"<tableStyle name="T"><tableStyleElement type="wholeTable" dxfId="1"/><tableStyleElement type="no such" dxfId="2"/><tableStyleElement type="headerRow" dxfId="3"/></tableStyle>"#;
+    let style: TableStyle = parse_from_xml(style).unwrap();
+    let formats: Vec<_> = style
+        .table_style_element
+        .iter()
+        .map(|part| part.dxf_id)
+        .collect();
+    assert_eq!(formats, [Some(1), Some(3)]);
+}
+
+#[test]
+fn a_run_without_text_is_empty() {
+    let text: RichString =
+        parse_from_xml("<si><r><rPr><b/></rPr></r><r><t>x</t></r></si>").unwrap();
+    let runs: Vec<_> = text
+        .reference
+        .iter()
+        .map(|run| run.cell_type.as_str())
+        .collect();
+    assert_eq!(runs, ["", "x"]);
+}
+
+#[test]
+fn a_font_without_the_number_of_its_size_has_none() {
+    let font: Font = parse_from_xml(r#"<font><b/><sz/><name val="Arial"/></font>"#).unwrap();
+    assert!(font.sz.is_none() && font.b.is_some());
+    assert_eq!(font.name.unwrap().value, "Arial");
+}
+
+#[test]
+fn a_column_without_its_numbers_keeps_its_place() {
+    let columns: Columns =
+        parse_from_xml(r#"<cols><col width="9"/><col min="2" max="3"/></cols>"#).unwrap();
+    let columns: Vec<_> = columns
+        .col
+        .iter()
+        .map(|col| (col.start_column, col.end_column))
+        .collect();
+    assert_eq!(columns, [(0, 0), (2, 3)]);
+}
+
+#[test]
+fn references_are_read_in_text_and_in_attributes() {
+    let text: RichString = parse_from_xml("<si><t>5 &#8364; &#x26; &amp;amp;</t></si>").unwrap();
+    assert_eq!(text.cell_type.as_deref(), Some("5 € & &amp;"));
+    let format: NumberFormat =
+        parse_from_xml(r#"<numFmt numFmtId="164" formatCode="0 &quot;&#8364;&quot;"/>"#).unwrap();
+    assert_eq!(format.format_code, "0 \"€\"");
+}
+
+#[test]
+fn a_date_cell_is_one() {
+    let cell: Cell = parse_from_xml(r#"<c r="A1" t="d"><v>2020-02-29</v></c>"#).unwrap();
+    assert_eq!(cell.cell_type, Some(CellType::D));
+    assert_eq!(cell.value.as_deref(), Some("2020-02-29"));
+}

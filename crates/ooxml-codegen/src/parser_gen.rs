@@ -4,7 +4,7 @@
 //! which are ~3x faster than serde-based deserialization.
 
 use crate::ast::{Pattern, QName, Schema};
-use crate::codegen::CodegenConfig;
+use crate::codegen::{CodegenConfig, Generator};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -29,9 +29,34 @@ enum ParseStrategy {
     TextBase64Binary,
 }
 
+/// Elements without children that are read although something is missing. The
+/// others say nothing then, but these have a place or a part that counts:
+///
+/// - `w:pgMar` (ECMA-376 Part 1 §17.6.11): a page still has its other margins.
+/// - `col` (§18.3.1.13): the columns after it come where they would with it.
+const READ_ANYWAY: [&str; 2] = ["CT_PageMar", "CT_Col"];
+
+/// What an enumeration is where the file says nothing, or something that is not
+/// in the schema. Without it the element would be left out.
+///
+/// - `ST_HdrFtr` (§17.18.36): `default`, which is for odd pages. Some programs
+///   write `odd`.
+const VALUE_OF_NONE: [(&str, &str); 1] = [("ST_HdrFtr", "default")];
+
+/// How a child element is read.
+struct ChildExpr {
+    /// For one that can be left out: the expression that gives it as an `Option`,
+    /// which is `child` in `value`.
+    read: Option<String>,
+    /// The expression that gives the value of the field.
+    value: String,
+}
+
 struct ParserGenerator<'a> {
     schema: &'a Schema,
     config: &'a CodegenConfig,
+    /// Knows the types that the parsers fill.
+    types: Generator<'a>,
     output: String,
     definitions: HashMap<&'a str, &'a Pattern>,
     /// Track generated Rust type names to avoid duplicate impl blocks from merged schemas.
@@ -49,6 +74,7 @@ impl<'a> ParserGenerator<'a> {
         Self {
             schema,
             config,
+            types: Generator::new(schema, config),
             output: String::new(),
             definitions,
             generated_names: HashSet::new(),
@@ -150,6 +176,11 @@ impl<'a> ParserGenerator<'a> {
         writeln!(self.output, "use std::io::BufRead;").unwrap();
         // Import shared traits and error types from ooxml-xml
         writeln!(self.output, "pub use ooxml_xml::{{FromXml, ParseError}};").unwrap();
+        writeln!(
+            self.output,
+            "use ooxml_xml::{{attribute_text, kept, resolve_reference}};"
+        )
+        .unwrap();
         writeln!(self.output, "#[cfg(feature = \"extra-children\")]").unwrap();
         writeln!(
             self.output,
@@ -212,8 +243,7 @@ impl<'a> ParserGenerator<'a> {
             "            Event::CData(e) => text.push_str(&e.decode().unwrap_or_default()),"
         )
         .unwrap();
-        // Entity references (&amp; &lt; etc.) arrive as GeneralRef events when
-        // expand_empty_elements is false or the reader is in non-expanding mode.
+        // References (&amp; &#8364; etc.) arrive as events of their own.
         writeln!(self.output, "            Event::GeneralRef(e) => {{").unwrap();
         writeln!(
             self.output,
@@ -222,10 +252,10 @@ impl<'a> ParserGenerator<'a> {
         .unwrap();
         writeln!(
             self.output,
-            "                if let Some(s) = quick_xml::escape::resolve_xml_entity(&name) {{"
+            "                if let Some(c) = resolve_reference(&name) {{"
         )
         .unwrap();
-        writeln!(self.output, "                    text.push_str(s);").unwrap();
+        writeln!(self.output, "                    text.push(c);").unwrap();
         writeln!(self.output, "                }}").unwrap();
         writeln!(self.output, "            }},").unwrap();
         writeln!(self.output, "            Event::End(_) => break,").unwrap();
@@ -565,7 +595,7 @@ impl<'a> ParserGenerator<'a> {
                     .unwrap();
                     writeln!(
                         code,
-                        "            let val = String::from_utf8_lossy(&attr.value).into_owned();"
+                        "            let val = attribute_text(&attr.value).into_owned();"
                     )
                     .unwrap();
                     writeln!(code, "            extra_attrs.insert(key, val);").unwrap();
@@ -773,11 +803,7 @@ impl<'a> ParserGenerator<'a> {
                 "        for attr in start_tag.attributes().filter_map(|a| a.ok()) {{"
             )
             .unwrap();
-            writeln!(
-                code,
-                "            let val = String::from_utf8_lossy(&attr.value);"
-            )
-            .unwrap();
+            writeln!(code, "            let val = attribute_text(&attr.value);").unwrap();
             writeln!(code, "            match attr.key.local_name().as_ref() {{").unwrap();
             for field in &attr_fields {
                 let base_name = field.name.strip_prefix("r#").unwrap_or(&field.name);
@@ -889,32 +915,7 @@ impl<'a> ParserGenerator<'a> {
                     )
                     .unwrap();
                 }
-                if field.is_vec {
-                    writeln!(
-                        code,
-                        "                                {}.push({});",
-                        var_name, parse_expr
-                    )
-                    .unwrap();
-                } else {
-                    writeln!(
-                        code,
-                        "                                {} = Some({});",
-                        var_name, parse_expr
-                    )
-                    .unwrap();
-                }
-                writeln!(
-                    code,
-                    "                                #[cfg(feature = \"extra-children\")]"
-                )
-                .unwrap();
-                writeln!(
-                    code,
-                    "                                {{ child_idx += 1; }}"
-                )
-                .unwrap();
-                writeln!(code, "                            }}").unwrap();
+                Self::write_child_arm(&mut code, field, &var_name, &parse_expr);
             }
 
             // Capture or skip unknown elements (feature-gated)
@@ -1016,32 +1017,7 @@ impl<'a> ParserGenerator<'a> {
                     )
                     .unwrap();
                 }
-                if field.is_vec {
-                    writeln!(
-                        code,
-                        "                                {}.push({});",
-                        var_name, parse_expr
-                    )
-                    .unwrap();
-                } else {
-                    writeln!(
-                        code,
-                        "                                {} = Some({});",
-                        var_name, parse_expr
-                    )
-                    .unwrap();
-                }
-                writeln!(
-                    code,
-                    "                                #[cfg(feature = \"extra-children\")]"
-                )
-                .unwrap();
-                writeln!(
-                    code,
-                    "                                {{ child_idx += 1; }}"
-                )
-                .unwrap();
-                writeln!(code, "                            }}").unwrap();
+                Self::write_child_arm(&mut code, field, &var_name, &parse_expr);
             }
 
             // Capture or skip unknown empty elements (feature-gated)
@@ -1078,10 +1054,8 @@ impl<'a> ParserGenerator<'a> {
             writeln!(code, "                    }}").unwrap();
 
             // Handle text content if any text fields.
-            // Text may arrive split across multiple Text events (e.g. when entity
-            // references like &amp; are interleaved), so we accumulate with push_str.
-            // GeneralRef events carry entity references that quick-xml does not
-            // expand inline (e.g. &amp; → "amp"); resolve them the same way.
+            // Text arrives split across several events where there are references
+            // in it (&amp;, &#8364;), each of which is a GeneralRef event.
             if !text_fields.is_empty() {
                 writeln!(code, "                    Event::Text(e) => {{").unwrap();
                 writeln!(
@@ -1107,16 +1081,21 @@ impl<'a> ParserGenerator<'a> {
                     "                        let name = e.decode().unwrap_or_default();"
                 )
                 .unwrap();
-                writeln!(code, "                        if let Some(s) = quick_xml::escape::resolve_xml_entity(&name) {{").unwrap();
+                writeln!(
+                    code,
+                    "                        if let Some(c) = resolve_reference(&name) {{"
+                )
+                .unwrap();
                 for field in &text_fields {
                     let base_name = field.name.strip_prefix("r#").unwrap_or(&field.name);
                     let base_name = base_name.trim_start_matches('_');
                     let var_name = format!("f_{}", base_name);
                     writeln!(
                         code,
-                        "                            {}.get_or_insert_with(String::new).push_str(s);",
+                        "                            {}.get_or_insert_with(String::new).push(c);",
                         var_name
-                    ).unwrap();
+                    )
+                    .unwrap();
                 }
                 writeln!(code, "                        }}").unwrap();
                 writeln!(code, "                    }}").unwrap();
@@ -1185,13 +1164,15 @@ impl<'a> ParserGenerator<'a> {
             if field.is_optional || field.is_vec || eg_needs_option {
                 writeln!(code, "            {}: {},", field.name, var_name).unwrap();
             } else {
-                // Required field - unwrap with error
-                writeln!(
-                    code,
-                    "            {}: {}.ok_or_else(|| ParseError::MissingAttribute(\"{}\".to_string()))?,",
-                    field.name, var_name, field.xml_name
-                )
-                .unwrap();
+                let or = self
+                    .value_of_none(&def.name, field, !has_parsing_loop)
+                    .unwrap_or_else(|| {
+                        format!(
+                            "ok_or(ParseError::MissingAttribute(\"{}\"))?",
+                            field.xml_name
+                        )
+                    });
+                writeln!(code, "            {}: {}.{},", field.name, var_name, or).unwrap();
             }
         }
         // Add extra_attrs if this struct has attributes (feature-gated)
@@ -1209,6 +1190,114 @@ impl<'a> ParserGenerator<'a> {
         writeln!(code, "}}").unwrap();
 
         Some(code)
+    }
+
+    /// Write what is done with a child element that was read by `parse_expr`, and
+    /// close the arm of its name. One that is left out has no place among the
+    /// children.
+    fn write_child_arm(code: &mut String, field: &Field, var_name: &str, parse_expr: &ChildExpr) {
+        let ChildExpr { read, value } = parse_expr;
+        let arm = " ".repeat(28);
+        let mut inside = " ".repeat(32);
+        if let Some(read) = read {
+            writeln!(code, "{inside}if let Some(child) = {read} {{").unwrap();
+            inside.push_str("    ");
+        }
+        if field.is_vec {
+            writeln!(code, "{inside}{var_name}.push({value});").unwrap();
+        } else {
+            writeln!(code, "{inside}{var_name} = Some({value});").unwrap();
+        }
+        writeln!(code, "{inside}#[cfg(feature = \"extra-children\")]").unwrap();
+        writeln!(code, "{inside}{{ child_idx += 1; }}").unwrap();
+        if read.is_some() {
+            writeln!(code, "{arm}    }}").unwrap();
+        }
+        writeln!(code, "{arm}}}").unwrap();
+    }
+
+    /// What a field that the schema requires is where the file does not have it,
+    /// as the end of an expression. `None`: the element says nothing then and is
+    /// left out.
+    ///
+    /// Real files lack such values, and a reader that stops there shows nothing of
+    /// them. So a text or a number is empty or zero, as is a child element that has
+    /// a default. An element is left out if its `val` is missing, which is its
+    /// whole content, if it needs one of a list of words, or if it has no children
+    /// to show for itself.
+    fn value_of_none(&self, owner: &str, field: &Field, is_leaf: bool) -> Option<String> {
+        let has_default = self.types.has_default(&field.pattern);
+        if !field.is_attribute {
+            return has_default.then(|| "unwrap_or_default()".to_string());
+        }
+        if let Pattern::Ref(name) = &field.pattern
+            && let Some((_, value)) = VALUE_OF_NONE
+                .iter()
+                .find(|(of, _)| *of == strip_namespace_prefix(name))
+        {
+            return Some(format!(
+                "unwrap_or({}::{})",
+                self.to_rust_type_name(name),
+                self.to_rust_variant_name(value)
+            ));
+        }
+        let says_nothing = field.xml_name == "val"
+            || is_leaf && !READ_ANYWAY.contains(&strip_namespace_prefix(owner));
+        (has_default && !says_nothing).then(|| "unwrap_or_default()".to_string())
+    }
+
+    /// Whether the parser of the type of `pattern` can end in a
+    /// `MissingAttribute`, and its element be left out. Of a type from another
+    /// crate it is not known, so it counts as one.
+    fn can_be_left_out(&self, pattern: &Pattern) -> bool {
+        let Pattern::Ref(name) = pattern else {
+            return false;
+        };
+        match self.definitions.get(name.as_str()) {
+            None => true,
+            Some(Pattern::Element { pattern, .. }) => self.can_be_left_out(pattern),
+            Some(def) if name.contains("_EG_") && self.is_element_choice(def) => {
+                let mut types = Vec::new();
+                self.collect_variant_types(def, &mut types, &mut HashSet::from([name.clone()]));
+                types.iter().any(|of| self.can_be_left_out(of))
+            }
+            Some(def) => {
+                let fields = self.extract_fields(def);
+                let is_leaf = fields.iter().all(|f| f.is_attribute);
+                fields.iter().any(|f| {
+                    let required = !f.is_optional && !f.is_vec && !self.is_eg_content_field(f);
+                    required && self.value_of_none(name, f, is_leaf).is_none()
+                })
+            }
+        }
+    }
+
+    /// The types of the elements of an `EG_*` definition, those of the groups in
+    /// it too.
+    fn collect_variant_types(
+        &self,
+        pattern: &Pattern,
+        types: &mut Vec<Pattern>,
+        visited: &mut HashSet<String>,
+    ) {
+        match pattern {
+            Pattern::Element { pattern, .. } => types.push(pattern.as_ref().clone()),
+            Pattern::Optional(inner)
+            | Pattern::ZeroOrMore(inner)
+            | Pattern::OneOrMore(inner)
+            | Pattern::Group(inner) => self.collect_variant_types(inner, types, visited),
+            Pattern::Ref(name) if name.contains("_EG_") && visited.insert(name.clone()) => {
+                if let Some(def) = self.definitions.get(name.as_str()) {
+                    self.collect_variant_types(def, types, visited);
+                }
+            }
+            Pattern::Choice(items) | Pattern::Sequence(items) | Pattern::Interleave(items) => {
+                for item in items {
+                    self.collect_variant_types(item, types, visited);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn gen_attr_parse_expr(&self, pattern: &Pattern) -> String {
@@ -1587,8 +1676,7 @@ impl<'a> ParserGenerator<'a> {
     }
 
     /// Generate code to parse a child element field.
-    /// Returns the expression that produces the parsed value.
-    fn gen_element_parse_code(&self, field: &Field, is_empty_element: bool) -> String {
+    fn gen_element_parse_code(&self, field: &Field, is_empty_element: bool) -> ChildExpr {
         // Pass is_vec to avoid boxing in Vec contexts
         let (rust_type, needs_box) = self.pattern_to_rust_type(&field.pattern, field.is_vec);
         let strategy = self.get_parse_strategy(&field.pattern);
@@ -1601,10 +1689,16 @@ impl<'a> ParserGenerator<'a> {
                     self.resolve_from_xml_type_with_box(&field.pattern);
                 let final_type = actual_type.unwrap_or(rust_type.clone());
 
-                let mut expr = format!(
-                    "{}::from_xml(reader, &e, {})?",
-                    final_type, is_empty_element
-                );
+                let mut expr =
+                    format!("{}::from_xml(reader, &e, {})", final_type, is_empty_element);
+                let read = self
+                    .can_be_left_out(&field.pattern)
+                    .then(|| format!("kept({expr})?"));
+                if read.is_some() {
+                    expr = "child".to_string();
+                } else {
+                    expr.push('?');
+                }
 
                 // If the type alias is like `type X = Box<Y>`, we need a Box for that
                 if type_alias_has_box {
@@ -1616,7 +1710,7 @@ impl<'a> ParserGenerator<'a> {
                     expr = format!("Box::new({})", expr);
                 }
 
-                return expr;
+                return ChildExpr { read, value: expr };
             }
             ParseStrategy::TextFromStr => {
                 if is_empty_element {
@@ -1650,11 +1744,12 @@ impl<'a> ParserGenerator<'a> {
         };
 
         // For non-FromXml strategies, handle boxing normally
-        if strategy != ParseStrategy::FromXml && needs_box {
+        let value = if strategy != ParseStrategy::FromXml && needs_box {
             format!("Box::new({})", parse_expr)
         } else {
             parse_expr
-        }
+        };
+        ChildExpr { read: None, value }
     }
 
     /// Resolve a pattern to the actual type that has a FromXml impl.

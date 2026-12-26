@@ -242,8 +242,8 @@ impl CellResolveExt for Cell {
                 // Error
                 CellValue::Error(raw.to_string())
             }
-            Some(CellType::String) | Some(CellType::InlineString) => {
-                // Inline string
+            Some(CellType::String | CellType::InlineString | CellType::D) => {
+                // Inline string, or a date as ISO 8601 text
                 CellValue::String(raw.to_string())
             }
             Some(CellType::Number) | None => {

@@ -421,8 +421,8 @@ fn read_text_content<R: BufRead>(reader: &mut Reader<R>) -> Result<String, Parse
             }
             Event::GeneralRef(e) => {
                 let name = e.decode().unwrap_or_default();
-                if let Some(s) = quick_xml::escape::resolve_xml_entity(&name) {
-                    text.push_str(s);
+                if let Some(c) = ooxml_xml::resolve_reference(&name) {
+                    text.push(c);
                 }
             }
             Event::End(_) => break,

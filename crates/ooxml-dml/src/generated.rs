@@ -9048,7 +9048,7 @@ pub enum EGTextRun {
     Fld(Box<CTTextField>),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAudioFile {
     #[cfg(feature = "dml-media")]
     #[serde(rename = "@r:link")]
@@ -9074,7 +9074,7 @@ pub struct CTAudioFile {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTVideoFile {
     #[cfg(feature = "dml-media")]
     #[serde(rename = "@r:link")]
@@ -9100,7 +9100,7 @@ pub struct CTVideoFile {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTQuickTimeFile {
     #[serde(rename = "@r:link")]
     pub link: STRelationshipId,
@@ -9121,7 +9121,7 @@ pub struct CTQuickTimeFile {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAudioCDTime {
     #[serde(rename = "@track")]
     pub track: u8,
@@ -9137,7 +9137,7 @@ pub struct CTAudioCDTime {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAudioCD {
     #[serde(rename = "st")]
     pub st: Box<CTAudioCDTime>,
@@ -9155,7 +9155,7 @@ pub struct CTAudioCD {
 
 pub type AVideoFile = Box<CTVideoFile>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ColorScheme {
     #[cfg(feature = "dml-themes")]
     #[serde(rename = "@name")]
@@ -9236,7 +9236,7 @@ pub struct CTCustomColor {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSupplementalFont {
     #[serde(rename = "@script")]
     pub script: String,
@@ -9263,7 +9263,7 @@ pub struct CTCustomColorList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFontCollection {
     #[serde(rename = "latin")]
     pub latin: Box<TextFont>,
@@ -9302,7 +9302,7 @@ pub struct CTEffectStyleItem {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FontScheme {
     #[cfg(feature = "dml-themes")]
     #[serde(rename = "@name")]
@@ -9379,7 +9379,7 @@ pub struct CTBackgroundFillStyleList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTStyleMatrix {
     #[cfg(feature = "dml-themes")]
     #[serde(rename = "@name")]
@@ -9411,7 +9411,7 @@ pub struct CTStyleMatrix {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBaseStyles {
     #[cfg(feature = "dml-colors")]
     #[serde(rename = "clrScheme")]
@@ -9433,7 +9433,7 @@ pub struct CTBaseStyles {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTOfficeArtExtension {
     #[serde(rename = "@uri")]
     pub uri: String,
@@ -9448,7 +9448,7 @@ pub struct CTOfficeArtExtension {
 
 pub type OfficeArtExtensionAnyElement = String;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAngle {
     #[serde(rename = "@val")]
     pub value: STAngle,
@@ -9461,7 +9461,7 @@ pub struct CTAngle {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPositiveFixedAngle {
     #[serde(rename = "@val")]
     pub value: STPositiveFixedAngle,
@@ -9474,7 +9474,7 @@ pub struct CTPositiveFixedAngle {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPercentage {
     #[serde(rename = "@val")]
     pub value: STPercentage,
@@ -9487,7 +9487,7 @@ pub struct CTPercentage {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PositivePercentageElement {
     #[serde(rename = "@val")]
     pub value: STPositivePercentage,
@@ -9500,7 +9500,7 @@ pub struct PositivePercentageElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FixedPercentageElement {
     #[serde(rename = "@val")]
     pub value: STFixedPercentage,
@@ -9513,7 +9513,7 @@ pub struct FixedPercentageElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PositiveFixedPercentageElement {
     #[serde(rename = "@val")]
     pub value: STPositiveFixedPercentage,
@@ -9526,7 +9526,7 @@ pub struct PositiveFixedPercentageElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTRatio {
     #[serde(rename = "@n")]
     pub n: i64,
@@ -9541,7 +9541,7 @@ pub struct CTRatio {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Point2D {
     #[serde(rename = "@x")]
     pub x: STCoordinate,
@@ -9556,7 +9556,7 @@ pub struct Point2D {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PositiveSize2D {
     #[serde(rename = "@cx")]
     pub cx: STPositiveCoordinate,
@@ -9586,7 +9586,7 @@ pub struct CTGammaTransform;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTInverseGammaTransform;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTScRgbColor {
     #[serde(rename = "@r")]
     pub relationship_id: STPercentage,
@@ -9611,7 +9611,7 @@ pub struct CTScRgbColor {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SrgbColor {
     #[cfg(feature = "dml-colors")]
     #[serde(rename = "@val")]
@@ -9633,7 +9633,7 @@ pub struct SrgbColor {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HslColor {
     #[cfg(feature = "dml-colors")]
     #[serde(rename = "@hue")]
@@ -9752,7 +9752,7 @@ pub struct CTOfficeArtExtensionList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTScale2D {
     #[serde(rename = "sx")]
     pub sx: Box<CTRatio>,
@@ -9849,7 +9849,7 @@ pub struct CTGroupTransform2D {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPoint3D {
     #[serde(rename = "@x")]
     pub x: STCoordinate,
@@ -9866,7 +9866,7 @@ pub struct CTPoint3D {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTVector3D {
     #[serde(rename = "@dx")]
     pub dx: STCoordinate,
@@ -9883,7 +9883,7 @@ pub struct CTVector3D {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSphereCoords {
     #[serde(rename = "@lat")]
     pub lat: STPositiveFixedAngle,
@@ -9964,7 +9964,7 @@ pub struct AAGBlob {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTEmbeddedWAVAudioFile {
     #[serde(rename = "@r:embed")]
     pub embed: STRelationshipId,
@@ -10628,7 +10628,7 @@ pub struct CTContentPartLocking {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTNonVisualDrawingProps {
     #[serde(rename = "@id")]
     pub id: STDrawingElementId,
@@ -10822,7 +10822,7 @@ pub struct CTNonVisualContentPartProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGraphicalObjectData {
     #[serde(rename = "@uri")]
     pub uri: String,
@@ -10982,7 +10982,7 @@ pub struct CTWholeE2oFormatting {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlUseShapeRectangle;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlTextShape {
     #[serde(rename = "txBody")]
     pub tx_body: Box<TextBody>,
@@ -11002,7 +11002,7 @@ pub struct CTGvmlTextShape {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlShapeNonVisual {
     #[serde(rename = "cNvPr")]
     pub common_non_visual_properties: Box<CTNonVisualDrawingProps>,
@@ -11015,7 +11015,7 @@ pub struct CTGvmlShapeNonVisual {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlShape {
     #[serde(rename = "nvSpPr")]
     pub nv_sp_pr: Box<CTGvmlShapeNonVisual>,
@@ -11037,7 +11037,7 @@ pub struct CTGvmlShape {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlConnectorNonVisual {
     #[serde(rename = "cNvPr")]
     pub common_non_visual_properties: Box<CTNonVisualDrawingProps>,
@@ -11050,7 +11050,7 @@ pub struct CTGvmlConnectorNonVisual {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlConnector {
     #[serde(rename = "nvCxnSpPr")]
     pub nv_cxn_sp_pr: Box<CTGvmlConnectorNonVisual>,
@@ -11069,7 +11069,7 @@ pub struct CTGvmlConnector {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlPictureNonVisual {
     #[serde(rename = "cNvPr")]
     pub common_non_visual_properties: Box<CTNonVisualDrawingProps>,
@@ -11082,7 +11082,7 @@ pub struct CTGvmlPictureNonVisual {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlPicture {
     #[serde(rename = "nvPicPr")]
     pub nv_pic_pr: Box<CTGvmlPictureNonVisual>,
@@ -11103,7 +11103,7 @@ pub struct CTGvmlPicture {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlGraphicFrameNonVisual {
     #[serde(rename = "cNvPr")]
     pub common_non_visual_properties: Box<CTNonVisualDrawingProps>,
@@ -11116,7 +11116,7 @@ pub struct CTGvmlGraphicFrameNonVisual {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlGraphicalObjectFrame {
     #[serde(rename = "nvGraphicFramePr")]
     pub nv_graphic_frame_pr: Box<CTGvmlGraphicFrameNonVisual>,
@@ -11134,7 +11134,7 @@ pub struct CTGvmlGraphicalObjectFrame {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlGroupShapeNonVisual {
     #[serde(rename = "cNvPr")]
     pub common_non_visual_properties: Box<CTNonVisualDrawingProps>,
@@ -11147,7 +11147,7 @@ pub struct CTGvmlGroupShapeNonVisual {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGvmlGroupShape {
     #[serde(rename = "nvGrpSpPr")]
     pub nv_grp_sp_pr: Box<CTGvmlGroupShapeNonVisual>,
@@ -11261,7 +11261,7 @@ pub struct CTScene3D {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBackdrop {
     #[serde(rename = "anchor")]
     pub anchor: Box<CTPoint3D>,
@@ -11368,7 +11368,7 @@ pub struct CTFlatText {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAlphaBiLevelEffect {
     #[serde(rename = "@thresh")]
     pub thresh: STPositiveFixedPercentage,
@@ -11427,7 +11427,7 @@ pub struct CTAlphaOutsetEffect {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAlphaReplaceEffect {
     #[serde(rename = "@a")]
     pub anchor: STPositiveFixedPercentage,
@@ -11440,7 +11440,7 @@ pub struct CTAlphaReplaceEffect {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBiLevelEffect {
     #[serde(rename = "@thresh")]
     pub thresh: STPositiveFixedPercentage,
@@ -11476,7 +11476,7 @@ pub struct CTBlurEffect {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTColorChangeEffect {
     #[serde(rename = "@useA")]
     #[serde(
@@ -11795,7 +11795,7 @@ pub struct CTRelativeOffsetEffect {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSoftEdgesEffect {
     #[cfg(feature = "dml-effects")]
     #[serde(rename = "@rad")]
@@ -11913,7 +11913,7 @@ pub struct CTPathShadeProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGradientStop {
     #[serde(rename = "@pos")]
     pub pos: STPositiveFixedPercentage,
@@ -12241,7 +12241,7 @@ pub struct CTFillOverlayEffect {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTEffectReference {
     #[serde(rename = "@ref")]
     pub r#ref: String,
@@ -12356,7 +12356,7 @@ pub struct CTEffectProperties {
 
 pub type ABlip = Box<Blip>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGeomGuide {
     #[serde(rename = "@name")]
     pub name: STGeomGuideName,
@@ -12383,7 +12383,7 @@ pub struct CTGeomGuideList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAdjPoint2D {
     #[serde(rename = "@x")]
     pub x: STAdjCoordinate,
@@ -12398,7 +12398,7 @@ pub struct CTAdjPoint2D {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGeomRect {
     #[serde(rename = "@l")]
     pub l: STAdjCoordinate,
@@ -12417,7 +12417,7 @@ pub struct CTGeomRect {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTXYAdjustHandle {
     #[serde(rename = "@gdRefX")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12453,7 +12453,7 @@ pub struct CTXYAdjustHandle {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPolarAdjustHandle {
     #[serde(rename = "@gdRefR")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12489,7 +12489,7 @@ pub struct CTPolarAdjustHandle {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTConnectionSite {
     #[serde(rename = "@ang")]
     pub ang: STAdjAngle,
@@ -12536,7 +12536,7 @@ pub struct CTConnectionSiteList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTConnection {
     #[serde(rename = "@id")]
     pub id: STDrawingElementId,
@@ -12555,7 +12555,7 @@ pub type Path2DMoveToElement = Box<CTAdjPoint2D>;
 
 pub type Path2DLineToElement = Box<CTAdjPoint2D>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPath2DArcTo {
     #[serde(rename = "@wR")]
     pub w_r: STAdjCoordinate,
@@ -12712,7 +12712,7 @@ pub struct CTPresetTextShape {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomGeometry2D {
     #[serde(rename = "avLst")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12796,7 +12796,7 @@ pub struct CTPresetLineDashProperties {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDashStop {
     #[cfg(feature = "dml-lines")]
     #[serde(rename = "@d")]
@@ -12963,7 +12963,7 @@ pub struct CTGroupShapeProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTStyleMatrixReference {
     #[cfg(feature = "dml-themes")]
     #[serde(rename = "@idx")]
@@ -13028,7 +13028,7 @@ pub struct ShapeStyle {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDefaultShapeDefinition {
     #[serde(rename = "spPr")]
     pub sp_pr: Box<CTShapeProperties>,
@@ -13133,7 +13133,7 @@ pub struct CTColorMappingOverride {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTColorSchemeAndMapping {
     #[serde(rename = "clrScheme")]
     pub clr_scheme: Box<ColorScheme>,
@@ -13159,7 +13159,7 @@ pub struct CTColorSchemeList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTOfficeStyleSheet {
     #[cfg(feature = "dml-themes")]
     #[serde(rename = "@name")]
@@ -13337,7 +13337,7 @@ pub struct CTHeaders {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTableCol {
     #[serde(rename = "@w")]
     pub width: STCoordinate,
@@ -13426,7 +13426,7 @@ pub struct CTTableCell {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTableRow {
     #[cfg(feature = "dml-tables")]
     #[serde(rename = "@h")]
@@ -13542,7 +13542,7 @@ pub struct CTTableProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTable {
     #[cfg(feature = "dml-tables")]
     #[serde(rename = "tblPr")]
@@ -13564,7 +13564,7 @@ pub struct CTTable {
 
 pub type ATbl = Box<CTTable>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCell3D {
     #[serde(rename = "@prstMaterial")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13721,7 +13721,7 @@ pub struct CTTablePartStyle {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTableStyle {
     #[serde(rename = "@styleId")]
     pub style_id: Guid,
@@ -13786,7 +13786,7 @@ pub struct CTTableStyle {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTableStyleList {
     #[serde(rename = "@def")]
     pub def: Guid,
@@ -14032,7 +14032,7 @@ pub struct CTTextBodyProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextBody {
     #[cfg(feature = "dml-text")]
     #[serde(rename = "bodyPr")]
@@ -14058,7 +14058,7 @@ pub struct CTTextBulletColorFollowText;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextBulletSizeFollowText;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextBulletSizePercentElement {
     #[serde(rename = "@val")]
     pub value: STTextBulletSizePercent,
@@ -14071,7 +14071,7 @@ pub struct TextBulletSizePercentElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextBulletSizePoint {
     #[serde(rename = "@val")]
     pub value: STTextFontSize,
@@ -14103,7 +14103,7 @@ pub struct CTTextAutonumberBullet {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextCharBullet {
     #[serde(rename = "@char")]
     pub char: String,
@@ -14121,7 +14121,7 @@ pub type TextBlipBulletElement = Box<Blip>;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextNoBullet;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextFont {
     #[cfg(feature = "dml-text")]
     #[serde(rename = "@typeface")]
@@ -14355,7 +14355,7 @@ pub struct CTBoolean {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextSpacingPercent {
     #[serde(rename = "@val")]
     pub value: STTextSpacingPercentOrPercentString,
@@ -14368,7 +14368,7 @@ pub struct CTTextSpacingPercent {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextSpacingPoint {
     #[serde(rename = "@val")]
     pub value: STTextSpacingPoint,
@@ -14549,7 +14549,7 @@ pub struct TextParagraphProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTextField {
     #[serde(rename = "@id")]
     pub id: Guid,
@@ -14579,7 +14579,7 @@ pub struct CTTextField {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextRun {
     #[cfg(feature = "dml-text")]
     #[serde(rename = "rPr")]
@@ -14595,7 +14595,7 @@ pub struct TextRun {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDouble {
     #[serde(rename = "@val")]
     pub value: f64,
@@ -14608,7 +14608,7 @@ pub struct CTDouble {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTUnsignedInt {
     #[serde(rename = "@val")]
     pub value: u32,
@@ -14621,7 +14621,7 @@ pub struct CTUnsignedInt {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartRelId {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@r:id")]
@@ -14665,7 +14665,7 @@ pub struct ChartExtensionList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NumericValue {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@idx")]
@@ -14716,7 +14716,7 @@ pub struct NumericData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NumericReference {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "f")]
@@ -14753,7 +14753,7 @@ pub struct NumericDataSource {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StringValue {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@idx")]
@@ -14796,7 +14796,7 @@ pub struct StringData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StringReference {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "f")]
@@ -14833,7 +14833,7 @@ pub struct ChartText {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TextLanguageId {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -14881,7 +14881,7 @@ pub struct MultiLevelStrData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MultiLevelStrRef {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "f")]
@@ -15213,7 +15213,7 @@ pub struct ChartSurface {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartThickness {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -15397,7 +15397,7 @@ pub struct SecondPieSize {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartNumFmt {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@formatCode")]
@@ -15537,7 +15537,7 @@ pub struct DchrtGroupDLbl {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DataLabel {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -15784,7 +15784,7 @@ pub struct ChartMarker {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DataPoint {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -15902,7 +15902,7 @@ pub struct TrendlineLabel {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Trendline {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "name")]
@@ -16002,7 +16002,7 @@ pub struct ErrorValueType {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ErrorBars {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "errDir")]
@@ -16083,7 +16083,7 @@ pub struct UpDownBars {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EGSerShared {
     #[serde(rename = "idx")]
     pub idx: Box<CTUnsignedInt>,
@@ -16102,7 +16102,7 @@ pub struct EGSerShared {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LineSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16161,7 +16161,7 @@ pub struct LineSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ScatterSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16220,7 +16220,7 @@ pub struct ScatterSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RadarSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16267,7 +16267,7 @@ pub struct RadarSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BarSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16330,7 +16330,7 @@ pub struct BarSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AreaSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16385,7 +16385,7 @@ pub struct AreaSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PieSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16432,7 +16432,7 @@ pub struct PieSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BubbleSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16495,7 +16495,7 @@ pub struct BubbleSeries {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SurfaceSeries {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -16558,7 +16558,7 @@ pub struct ChartLines {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EGLineChartShared {
     #[serde(rename = "grouping")]
     pub grouping: Box<ChartGrouping>,
@@ -16581,7 +16581,7 @@ pub struct EGLineChartShared {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LineChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "grouping")]
@@ -16633,7 +16633,7 @@ pub struct LineChart {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Line3DChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "grouping")]
@@ -16725,7 +16725,7 @@ pub struct ScatterStyle {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ScatterChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "scatterStyle")]
@@ -16772,7 +16772,7 @@ pub struct RadarStyle {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RadarChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "radarStyle")]
@@ -16849,7 +16849,7 @@ pub struct DiagramShape {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EGBarChartShared {
     #[serde(rename = "barDir")]
     pub bar_dir: Box<BarDirection>,
@@ -16872,7 +16872,7 @@ pub struct EGBarChartShared {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BarChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "barDir")]
@@ -16920,7 +16920,7 @@ pub struct BarChart {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Bar3DChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "barDir")]
@@ -17190,7 +17190,7 @@ pub struct OfPieType {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OfPieChart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "ofPieType")]
@@ -17287,7 +17287,7 @@ pub struct BubbleChart {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BandFormat {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -17464,7 +17464,7 @@ pub struct TickLabelPosition {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AxisSkip {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -17493,7 +17493,7 @@ pub struct TimeUnit {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AxisUnit {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -17536,7 +17536,7 @@ pub struct ChartPictureFormat {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PictureStackUnit {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -17644,7 +17644,7 @@ pub struct AxisOrientation {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LogBase {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -18228,7 +18228,7 @@ pub struct PlotArea {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PivotFormat {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -18300,7 +18300,7 @@ pub struct EGLegendEntryData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LegendEntry {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "idx")]
@@ -18376,7 +18376,7 @@ pub struct DisplayBlanksAs {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Chart {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "title")]
@@ -18436,7 +18436,7 @@ pub struct Chart {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartStyle {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@val")]
@@ -18450,7 +18450,7 @@ pub struct ChartStyle {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PivotSource {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "name")]
@@ -18562,7 +18562,7 @@ pub struct ChartHeaderFooter {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartPageMargins {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@l")]
@@ -18591,7 +18591,7 @@ pub struct ChartPageMargins {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExternalData {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "@r:id")]
@@ -18706,7 +18706,7 @@ pub struct PrintSettings {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartSpace {
     #[cfg(feature = "dml-charts")]
     #[serde(rename = "date1904")]
@@ -18776,7 +18776,7 @@ pub type DchrtUserShapes = String;
 
 pub type DchrtChart = Box<ChartRelId>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ColorTransformName {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -18794,7 +18794,7 @@ pub struct ColorTransformName {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ColorTransformDescription {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -18812,7 +18812,7 @@ pub struct ColorTransformDescription {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramColorCategory {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@type")]
@@ -18870,7 +18870,7 @@ pub struct DiagramColors {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramColorStyleLabel {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@name")]
@@ -18963,7 +18963,7 @@ pub struct DiagramColorTransform {
 
 pub type DdgrmColorsDef = Box<DiagramColorTransform>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramColorTransformHeader {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@uniqueId")]
@@ -19023,7 +19023,7 @@ pub struct DiagramColorTransformHeaderList {
 
 pub type DdgrmColorsDefHdrLst = Box<DiagramColorTransformHeaderList>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramPoint {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@modelId")]
@@ -19079,7 +19079,7 @@ pub struct DiagramPointList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramConnection {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@modelId")]
@@ -19143,7 +19143,7 @@ pub struct DiagramConnectionList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DataModel {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "ptLst")]
@@ -19427,7 +19427,7 @@ pub struct PresentationOf {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LayoutAdjustment {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@idx")]
@@ -19866,7 +19866,7 @@ pub struct DiagramSampleData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramCategory {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@type")]
@@ -19896,7 +19896,7 @@ pub struct DiagramCategories {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramName {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -19914,7 +19914,7 @@ pub struct DiagramName {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramDescription {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -19932,7 +19932,7 @@ pub struct DiagramDescription {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramDefinition {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@uniqueId")]
@@ -19993,7 +19993,7 @@ pub struct DiagramDefinition {
 
 pub type DdgrmLayoutDef = Box<DiagramDefinition>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramDefinitionHeader {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@uniqueId")]
@@ -20057,7 +20057,7 @@ pub struct DiagramDefinitionHeaderList {
 
 pub type DdgrmLayoutDefHdrLst = Box<DiagramDefinitionHeaderList>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramRelationshipIds {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@r:dm")]
@@ -20426,7 +20426,7 @@ pub struct LayoutVariableProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StyleDefinitionName {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -20444,7 +20444,7 @@ pub struct StyleDefinitionName {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StyleDefinitionDescription {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@lang")]
@@ -20462,7 +20462,7 @@ pub struct StyleDefinitionDescription {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramStyleCategory {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@type")]
@@ -20505,7 +20505,7 @@ pub struct DiagramTextProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramStyleLabel {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@name")]
@@ -20594,7 +20594,7 @@ pub struct DiagramStyleDefinition {
 
 pub type DdgrmStyleDef = Box<DiagramStyleDefinition>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiagramStyleDefinitionHeader {
     #[cfg(feature = "dml-diagrams")]
     #[serde(rename = "@uniqueId")]

@@ -22,6 +22,16 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   slash, which the standard does not allow and some programs write. Of two entries with one key
   the first is read. `.rels` and `[Content_Types].xml` are read with a namespace prefix and with
   end tags. A lookup no longer goes through the names of all parts.
+- **A missing value does not take its neighbours with it** (`fix(codegen)`). An element without an
+  attribute that the schema requires was an error for all that is around it, up to the whole
+  part. Now a number or a text that is missing is zero or empty, as is a child with a default. An
+  element is left out, and it alone, if it lacks its `val` or a word of an enumeration, or if it
+  has no children and lacks any required attribute. `w:pgMar` and `col` are read all the same, and a
+  header reference without a known type is the default one. `kept` in `ooxml-xml` is where an
+  element is left out; `ParseError::MissingAttribute` holds a `&'static str` for it.
+- **References are read everywhere** (`fix(codegen)`). The generated parsers dropped a character
+  reference such as `&#8364;` in text and gave every reference in an attribute as it is written.
+- **A cell can hold a date** (`fix(sml)`). `CellType` has the `d` of §18.18.11.
 - **A document without `w:body` reads as empty** (`fix(wml)`) instead of panicking in
   `Document::body()`; `body_mut()` creates the body on demand.
 - **References survive a raw element** (`fix(xml)`). `RawXmlElement` dropped a character reference

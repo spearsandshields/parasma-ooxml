@@ -2789,7 +2789,7 @@ pub struct SlideTransition {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLIterateIntervalTime {
     #[serde(rename = "@val")]
     pub value: STTLTime,
@@ -2945,7 +2945,7 @@ pub struct CTTLTimeTargetElement {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLTriggerTimeNodeID {
     #[serde(rename = "@val")]
     pub value: STTLTimeNodeID,
@@ -3183,7 +3183,7 @@ pub struct CTTLCommonTimeNodeData {
 
 pub type TLTimeNodeParallelElement = Box<CTTLCommonTimeNodeData>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLTimeNodeSequence {
     #[serde(rename = "@concurrent")]
     #[serde(
@@ -3234,7 +3234,7 @@ pub struct CTTLBehaviorAttributeNameList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLCommonBehaviorData {
     #[serde(rename = "@additive")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3281,7 +3281,7 @@ pub struct CTTLCommonBehaviorData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimVariantBooleanVal {
     #[serde(rename = "@val")]
     #[serde(with = "ooxml_xml::ooxml_bool_required")]
@@ -3295,7 +3295,7 @@ pub struct CTTLAnimVariantBooleanVal {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimVariantIntegerVal {
     #[serde(rename = "@val")]
     pub value: i32,
@@ -3308,7 +3308,7 @@ pub struct CTTLAnimVariantIntegerVal {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimVariantFloatVal {
     #[serde(rename = "@val")]
     pub value: f32,
@@ -3321,7 +3321,7 @@ pub struct CTTLAnimVariantFloatVal {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimVariantStringVal {
     #[serde(rename = "@val")]
     pub value: String,
@@ -3395,7 +3395,7 @@ pub struct CTTLTimeAnimateValueList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateBehavior {
     #[serde(rename = "@by")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3480,7 +3480,7 @@ pub struct CTTLByAnimateColorTransform {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateColorBehavior {
     #[serde(rename = "@clrSpc")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3513,7 +3513,7 @@ pub struct CTTLAnimateColorBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateEffectBehavior {
     #[serde(rename = "@transition")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3558,7 +3558,7 @@ pub struct CTTLPoint {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateMotionBehavior {
     #[serde(rename = "@origin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3603,7 +3603,7 @@ pub struct CTTLAnimateMotionBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateRotationBehavior {
     #[serde(rename = "@by")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3630,7 +3630,7 @@ pub struct CTTLAnimateRotationBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLAnimateScaleBehavior {
     #[serde(rename = "@zoomContents")]
     #[serde(
@@ -3664,7 +3664,7 @@ pub struct CTTLAnimateScaleBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLCommandBehavior {
     #[serde(rename = "@type")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3688,7 +3688,7 @@ pub struct CTTLCommandBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLSetBehavior {
     #[serde(rename = "cBhvr")]
     pub c_bhvr: Box<CTTLCommonBehaviorData>,
@@ -3702,7 +3702,7 @@ pub struct CTTLSetBehavior {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLCommonMediaNodeData {
     #[serde(rename = "@vol")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3742,7 +3742,7 @@ pub struct CTTLCommonMediaNodeData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLMediaNodeAudio {
     #[serde(rename = "@isNarration")]
     #[serde(
@@ -3767,7 +3767,7 @@ pub struct CTTLMediaNodeAudio {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLMediaNodeVideo {
     #[serde(rename = "@fullScrn")]
     #[serde(
@@ -3814,7 +3814,7 @@ pub struct PAGTLBuild {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTLTemplate {
     #[serde(rename = "@lvl")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4042,7 +4042,7 @@ pub struct SlideTiming {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTEmpty;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTIndexRange {
     #[serde(rename = "@st")]
     pub st: STIndex,
@@ -4078,7 +4078,7 @@ pub struct CTSlideRelationshipList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomShowId {
     #[serde(rename = "@id")]
     pub id: u32,
@@ -4124,7 +4124,7 @@ pub struct CTCustomerDataList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTExtension {
     #[serde(rename = "@uri")]
     pub uri: String,
@@ -4189,7 +4189,7 @@ pub struct CTExtensionListModify {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCommentAuthor {
     #[cfg(feature = "pml-comments")]
     #[serde(rename = "@id")]
@@ -4465,7 +4465,7 @@ pub struct CTControlList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSlideIdListEntry {
     #[serde(rename = "@id")]
     pub id: STSlideId,
@@ -4633,7 +4633,7 @@ pub struct CTSmartTags {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomShow {
     #[serde(rename = "@name")]
     pub name: STName,
@@ -4709,7 +4709,7 @@ pub struct CTPhotoAlbum {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSlideSize {
     #[serde(rename = "@cx")]
     pub cx: STSlideSizeCoordinate,
@@ -4727,7 +4727,7 @@ pub struct CTSlideSize {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTKinsoku {
     #[serde(rename = "@lang")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6049,7 +6049,7 @@ pub struct NotesSlide {
 
 pub type PNotes = Box<NotesSlide>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSlideSyncProperties {
     #[serde(rename = "@serverSldId")]
     pub server_sld_id: String,
@@ -6076,7 +6076,7 @@ pub struct CTSlideSyncProperties {
 
 pub type PSldSyncPr = Box<CTSlideSyncProperties>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTStringTag {
     #[serde(rename = "@name")]
     pub name: String,

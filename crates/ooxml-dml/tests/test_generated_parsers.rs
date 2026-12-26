@@ -277,3 +277,30 @@ fn test_parse_text_body_empty_paragraph() {
     assert_eq!(body.p.len(), 1);
     assert!(body.p[0].text_run.is_empty());
 }
+
+// ─── Files that lack something the schema requires ───
+
+#[test]
+fn a_table_without_its_widths_and_heights_is_read() {
+    let table = r#"<a:tbl><a:tblGrid><a:gridCol/><a:gridCol w="5"/></a:tblGrid><a:tr><a:tc/><a:tc/></a:tr></a:tbl>"#;
+    let table: CTTable = parse_from_xml(table).unwrap();
+    let widths: Vec<_> = table
+        .tbl_grid
+        .grid_col
+        .iter()
+        .map(|col| col.width.as_str())
+        .collect();
+    assert_eq!(widths, ["", "5"]);
+    assert_eq!((table.tr[0].height.as_str(), table.tr[0].tc.len()), ("", 2));
+}
+
+#[test]
+fn a_colour_without_its_value_is_left_out_alone() {
+    let line = r#"<a:ln w="9525"><a:solidFill><a:srgbClr/></a:solidFill><a:round/></a:ln>"#;
+    let line: LineProperties = parse_from_xml(line).unwrap();
+    assert_eq!(line.width, Some(9525));
+    let Some(EGLineFillProperties::SolidFill(fill)) = line.line_fill_properties.as_deref() else {
+        panic!("a fill")
+    };
+    assert!(fill.color_choice.is_none());
+}
