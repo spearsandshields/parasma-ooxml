@@ -17,6 +17,11 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   resolves relative and absolute-form targets to zip entry names; the wml, sml and pml crates
   delegate to it instead of carrying three divergent copies, two of which returned absolute
   targets verbatim.
+- **Parts are found by what their names have in common** (`fix(opc)`). ECMA-376 Part 2 compares
+  part names without regard to ASCII case. `part_key` does that, and it takes a backslash for a
+  slash, which the standard does not allow and some programs write. Of two entries with one key
+  the first is read. `.rels` and `[Content_Types].xml` are read with a namespace prefix and with
+  end tags. A lookup no longer goes through the names of all parts.
 - **A document without `w:body` reads as empty** (`fix(wml)`) instead of panicking in
   `Document::body()`; `body_mut()` creates the body on demand.
 - **References survive a raw element** (`fix(xml)`). `RawXmlElement` dropped a character reference
@@ -32,6 +37,8 @@ Base: upstream `master` at `28915f1` (2026-10-18).
 
 ## Additions
 
+- `Package::open_part()` gives a part as a stream, for a caller that bounds what it reads
+  (`fix(opc)`).
 - `DrawingExt::extent_emu()` returns a `<w:drawing>`'s `wp:extent` in EMU (`feat(wml)`).
 - `parse_numbering()` parses `word/numbering.xml` from bytes (`feat(wml)`).
 - `parse_chart_space()` parses a chart part from bytes, behind `dml-charts` (`feat(dml)`).

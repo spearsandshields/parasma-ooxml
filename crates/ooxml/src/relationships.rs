@@ -15,7 +15,8 @@
 //! - `Target` - Path to the target part (relative or absolute)
 //! - `TargetMode` (optional) - "Internal" (default) or "External"
 
-use crate::error::{Error, Result};
+use crate::error::Result;
+use crate::xml::{attribute, for_each_element};
 use std::collections::HashMap;
 use std::io::Read;
 
@@ -34,65 +35,29 @@ impl Relationships {
 
     /// Parse relationships from XML.
     pub fn parse<R: Read>(reader: R) -> Result<Self> {
-        use quick_xml::Reader;
-        use quick_xml::events::Event;
-
-        let mut xml = Reader::from_reader(std::io::BufReader::new(reader));
-        xml.config_mut().trim_text(true);
-
         let mut relationships = Self::new();
-        let mut buf = Vec::new();
-
-        loop {
-            match xml.read_event_into(&mut buf) {
-                Ok(Event::Empty(e)) | Ok(Event::Start(e))
-                    if e.name().as_ref() == b"Relationship" =>
-                {
-                    let mut id = None;
-                    let mut rel_type = None;
-                    let mut target = None;
-                    let mut target_mode = TargetMode::Internal;
-
-                    for attr in e.attributes().filter_map(|a| a.ok()) {
-                        match attr.key.as_ref() {
-                            b"Id" => {
-                                id = Some(String::from_utf8_lossy(&attr.value).into_owned());
-                            }
-                            b"Type" => {
-                                rel_type = Some(String::from_utf8_lossy(&attr.value).into_owned());
-                            }
-                            b"Target" => {
-                                target = Some(String::from_utf8_lossy(&attr.value).into_owned());
-                            }
-                            b"TargetMode" => {
-                                let mode = String::from_utf8_lossy(&attr.value);
-                                if mode == "External" {
-                                    target_mode = TargetMode::External;
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    if let (Some(id), Some(rel_type), Some(target)) = (id, rel_type, target) {
-                        relationships.relationships.insert(
-                            id.clone(),
-                            Relationship {
-                                id,
-                                relationship_type: rel_type,
-                                target,
-                                target_mode,
-                            },
-                        );
-                    }
-                }
-                Ok(Event::Eof) => break,
-                Err(e) => return Err(Error::Xml(e)),
-                _ => {}
+        for_each_element(reader, |element| {
+            if element.local_name().as_ref() != b"Relationship" {
+                return;
             }
-            buf.clear();
-        }
-
+            let id = attribute(element, b"Id");
+            let relationship_type = attribute(element, b"Type");
+            let target = attribute(element, b"Target");
+            let target_mode = match attribute(element, b"TargetMode").as_deref() {
+                Some("External") => TargetMode::External,
+                _ => TargetMode::Internal,
+            };
+            if let (Some(id), Some(relationship_type), Some(target)) =
+                (id, relationship_type, target)
+            {
+                relationships.add(Relationship {
+                    id,
+                    relationship_type,
+                    target,
+                    target_mode,
+                });
+            }
+        })?;
         Ok(relationships)
     }
 
@@ -366,6 +331,15 @@ mod tests {
 
         let doc = rels.get_by_type(rel_type::OFFICE_DOCUMENT).unwrap();
         assert_eq!(doc.id, "rId1");
+    }
+
+    #[test]
+    fn relationships_are_read_with_a_prefix_and_with_end_tags() {
+        let xml = r#"<p:Relationships xmlns:p="p"><p:Relationship Id="a" Type="t" Target="b.xml"></p:Relationship><p:Relationship Id="c" Type="t" Target="d.xml"/></p:Relationships>"#;
+        let rels = Relationships::parse(xml.as_bytes()).unwrap();
+        assert_eq!(rels.get("a").unwrap().target, "b.xml");
+        assert_eq!(rels.get("c").unwrap().target, "d.xml");
+        assert_eq!(rels.len(), 2);
     }
 
     #[test]
