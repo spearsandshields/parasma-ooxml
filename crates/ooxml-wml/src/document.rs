@@ -18,7 +18,7 @@ use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 /// A Word document (.docx file).
@@ -593,7 +593,7 @@ const EL_COMPAT_SETTING: &[u8] = b"compatSetting";
 ///
 /// The structure is `<w:settings>` containing various setting elements.
 fn parse_settings(xml: &[u8]) -> Result<DocumentSettings> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();
@@ -753,7 +753,7 @@ fn parse_settings(xml: &[u8]) -> Result<DocumentSettings> {
 /// The structure is `<cp:coreProperties>` containing Dublin Core metadata.
 /// Uses namespaces: dc (Dublin Core elements), dcterms (Dublin Core terms), cp (core properties).
 fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();
@@ -830,7 +830,7 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
 ///
 /// The structure is `<Properties>` containing extended property elements.
 fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();

@@ -71,6 +71,9 @@ Base: upstream `master` at `28915f1` (2026-10-18).
 - The `zip` dependency is built with `default-features = false, features = ["deflate"]`
   (`build(opc)`). OPC permits only DEFLATE or STORED entries, and the dropped codecs include
   `zstd-sys`, which does not cross-compile to `wasm32-unknown-unknown`.
+- `RawXmlElement::parse_as` and the readers of `document.rs` read through `Cursor<&[u8]>`, as all
+  callers of the generated parsers do (`build(xml)`). Each is generic over its source, so every
+  other one compiles a second copy.
 - The 1×1 fixture PNG is solid red rather than white so a rendered image is distinguishable
   from a blank page (`fixtures(wml)`).
 - Clippy lints new in Rust 1.95 are cleared so `cargo clippy --all-targets --all-features

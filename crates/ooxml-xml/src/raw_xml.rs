@@ -7,7 +7,7 @@
 use quick_xml::events::{BytesCData, BytesEnd, BytesStart, BytesText, Event};
 use quick_xml::{Reader, Writer};
 use std::borrow::Cow;
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Cursor, Read, Write};
 
 use crate::{Error, FromXml, ParseError, Result};
 
@@ -289,8 +289,9 @@ impl RawXmlElement {
 
     /// Parse this element as a typed struct using the FromXml trait.
     ///
-    /// Uses a streaming approach that generates XML bytes lazily from the
-    /// in-memory tree structure, avoiding full upfront serialization.
+    /// The element is written out and read again through a cursor over its bytes,
+    /// as the parts of a package are. A generated parser is compiled once for each
+    /// type it reads from, so a second one would double the code.
     ///
     /// # Example
     /// ```ignore
@@ -300,8 +301,11 @@ impl RawXmlElement {
     /// }
     /// ```
     pub fn parse_as<T: FromXml>(&self) -> std::result::Result<T, ParseError> {
-        let streaming_reader = RawXmlStreamReader::new(self);
-        let mut reader = Reader::from_reader(streaming_reader);
+        let mut xml = Vec::new();
+        RawXmlStreamReader::new(self)
+            .read_to_end(&mut xml)
+            .map_err(Error::Io)?;
+        let mut reader = Reader::from_reader(Cursor::new(xml.as_slice()));
         let mut buf = Vec::new();
 
         loop {
