@@ -21,11 +21,12 @@ use quick_xml::escape::escape;
 use std::collections::HashMap;
 use std::io::Read;
 
-/// A collection of relationships from a .rels file.
+/// The relationships of a .rels file, in its order.
 #[derive(Debug, Clone, Default)]
 pub struct Relationships {
-    /// Relationships indexed by ID.
-    relationships: HashMap<String, Relationship>,
+    relationships: Vec<Relationship>,
+    /// The place of each by its ID.
+    places: HashMap<String, usize>,
 }
 
 impl Relationships {
@@ -70,7 +71,7 @@ impl Relationships {
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
         );
 
-        for rel in self.relationships.values() {
+        for rel in &self.relationships {
             xml.push_str(&format!(
                 r#"<Relationship Id="{}" Type="{}" Target="{}""#,
                 escape(&rel.id),
@@ -87,33 +88,38 @@ impl Relationships {
         xml
     }
 
-    /// Add a relationship.
+    /// Add a relationship. It takes the place of one with the same ID.
     pub fn add(&mut self, rel: Relationship) {
-        self.relationships.insert(rel.id.clone(), rel);
+        if let Some(&place) = self.places.get(&rel.id) {
+            self.relationships[place] = rel;
+        } else {
+            self.places.insert(rel.id.clone(), self.relationships.len());
+            self.relationships.push(rel);
+        }
     }
 
     /// Get a relationship by ID.
     pub fn get(&self, id: &str) -> Option<&Relationship> {
-        self.relationships.get(id)
+        self.places.get(id).map(|&place| &self.relationships[place])
     }
 
     /// Get the first relationship of a given type.
     pub fn get_by_type(&self, rel_type: &str) -> Option<&Relationship> {
         self.relationships
-            .values()
+            .iter()
             .find(|r| r.relationship_type == rel_type)
     }
 
     /// Get all relationships of a given type.
     pub fn get_all_by_type(&self, rel_type: &str) -> impl Iterator<Item = &Relationship> {
         self.relationships
-            .values()
+            .iter()
             .filter(move |r| r.relationship_type == rel_type)
     }
 
     /// Iterate over all relationships.
     pub fn iter(&self) -> impl Iterator<Item = &Relationship> {
-        self.relationships.values()
+        self.relationships.iter()
     }
 
     /// Get the number of relationships.
@@ -131,7 +137,7 @@ impl Relationships {
         let mut n = 1;
         loop {
             let id = format!("rId{}", n);
-            if !self.relationships.contains_key(&id) {
+            if !self.places.contains_key(&id) {
                 return id;
             }
             n += 1;
@@ -428,5 +434,23 @@ mod tests {
         rels.add(Relationship::new("rId2", "type", "target"));
         rels.add(Relationship::new("rId3", "type", "target"));
         assert_eq!(rels.next_id(), "rId4");
+    }
+
+    #[test]
+    fn relationships_keep_the_order_of_the_file() {
+        let ids = ["z", "b", "y", "a", "x", "c", "w", "d"];
+        let xml: String = ids
+            .iter()
+            .map(|id| format!(r#"<Relationship Id="{id}" Type="t" Target="{id}.xml"/>"#))
+            .collect();
+        let xml = format!(
+            r#"<Relationships>{xml}<Relationship Id="b" Type="t" Target="other.xml"/></Relationships>"#
+        );
+        let rels = Relationships::parse(xml.as_bytes()).unwrap();
+        assert!(rels.iter().map(|rel| rel.id.as_str()).eq(ids));
+        assert_eq!(rels.len(), ids.len());
+        assert_eq!(rels.get_by_type("t").unwrap().id, "z");
+        assert_eq!(rels.get("b").unwrap().target, "other.xml");
+        assert_eq!(rels.get("nobody"), None);
     }
 }

@@ -413,23 +413,23 @@ pub mod content_type {
 /// and relative forms are resolved against the source part's directory with
 /// `.` and `..` segments normalized. `source` is the source part's own entry
 /// name; pass `""` for the package root (`_rels/.rels` targets).
+///
+/// A `..` past the root stays at the root (RFC 3986 §5.2.4), so no target leads
+/// out of the package. A backslash is a slash, as in [`part_key`].
 pub fn resolve_part_path(source: &str, target: &str) -> String {
-    let joined = if let Some(abs) = target.strip_prefix('/') {
-        abs.to_string()
-    } else {
-        match source.rfind('/') {
-            Some(i) => format!("{}/{}", &source[..i], target),
-            None => target.to_string(),
-        }
+    let slashes = ['/', '\\'];
+    let folder = match source.rfind(slashes) {
+        Some(end) if !target.starts_with(slashes) => &source[..end],
+        _ => "",
     };
     let mut parts: Vec<&str> = Vec::new();
-    for seg in joined.split('/') {
-        match seg {
+    for segment in folder.split(slashes).chain(target.split(slashes)) {
+        match segment {
             ".." => {
                 parts.pop();
             }
             "." | "" => {}
-            s => parts.push(s),
+            name => parts.push(name),
         }
     }
     parts.join("/")
@@ -664,6 +664,22 @@ mod tests {
         assert_eq!(
             resolve_part_path("", "/word/../word/document.xml"),
             "word/document.xml"
+        );
+        assert_eq!(
+            resolve_part_path("", "../../word/document.xml"),
+            "word/document.xml"
+        );
+    }
+
+    #[test]
+    fn a_backslash_in_a_target_is_a_slash() {
+        assert_eq!(
+            resolve_part_path("word/document.xml", "..\\customXml\\item1.xml"),
+            "customXml/item1.xml"
+        );
+        assert_eq!(
+            resolve_part_path("word\\document.xml", "\\word\\media\\i.png"),
+            "word/media/i.png"
         );
     }
 }

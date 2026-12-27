@@ -223,6 +223,19 @@ impl<R: Read + Seek> Document<R> {
         &self.doc_rels
     }
 
+    /// The name of the part that `target`, of one of the
+    /// [`doc_relationships`](Self::doc_relationships), leads to.
+    pub fn part_path(&self, target: &str) -> String {
+        resolve_path(&self.doc_path, target)
+    }
+
+    /// The name of the first part to which the document has a relationship of
+    /// the type `rel_type`, one of `ooxml_opc::rel_type`.
+    pub fn related_part(&self, rel_type: &str) -> Option<String> {
+        let rel = self.doc_rels.get_by_type(rel_type)?;
+        Some(self.part_path(&rel.target))
+    }
+
     /// Load a header part by its relationship ID.
     ///
     /// Returns the parsed header as a generated `HeaderFooter` type.
