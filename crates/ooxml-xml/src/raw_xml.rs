@@ -40,6 +40,21 @@ pub fn resolve_reference(name: &str) -> Option<char> {
     })
 }
 
+/// What `event` has of the text of the element around it, which comes in several
+/// events where there are references or CDATA in it. Empty for all others, and for a
+/// reference that stands for no character.
+pub fn event_text<'a>(event: &'a Event<'_>) -> Cow<'a, str> {
+    match event {
+        Event::Text(text) => text.decode().unwrap_or_default(),
+        Event::CData(text) => text.decode().unwrap_or_default(),
+        Event::GeneralRef(name) => {
+            let c = name.decode().ok().and_then(|name| resolve_reference(&name));
+            c.map_or(Cow::Borrowed(""), |c| Cow::Owned(c.to_string()))
+        }
+        _ => Cow::Borrowed(""),
+    }
+}
+
 /// Escaped text, such as the value of a [`RawXmlElement`] attribute, with its
 /// references read. What is no reference, or stands for no character, stays as
 /// it is written.

@@ -9,6 +9,7 @@ use crate::ext::{
 };
 use crate::parsers::FromXml;
 use ooxml_opc::{Package, Relationships};
+use ooxml_xml::event_text;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
@@ -1253,16 +1254,6 @@ fn parse_chart(xml: &[u8]) -> Result<Chart> {
                     _ => {}
                 }
             }
-            Ok(Event::Text(e)) => {
-                let text = e.decode().unwrap_or_default();
-                if in_title_t {
-                    title_text.push_str(&text);
-                } else if in_v {
-                    current_v.push_str(&text);
-                } else if in_f {
-                    current_ref.push_str(&text);
-                }
-            }
             Ok(Event::End(e)) => {
                 let name = e.local_name();
                 let name = name.as_ref();
@@ -1346,7 +1337,16 @@ fn parse_chart(xml: &[u8]) -> Result<Chart> {
             }
             Ok(Event::Eof) => break,
             Err(e) => return Err(Error::Xml(e)),
-            _ => {}
+            Ok(event) => {
+                let text = event_text(&event);
+                if in_title_t {
+                    title_text.push_str(&text);
+                } else if in_v {
+                    current_v.push_str(&text);
+                } else if in_f {
+                    current_ref.push_str(&text);
+                }
+            }
         }
         buf.clear();
     }
@@ -1397,6 +1397,14 @@ mod tests {
             resolve_path("xl/worksheets/sheet1.xml", "../comments1.xml"),
             "xl/comments1.xml"
         );
+    }
+
+    /// References and CDATA come as events of their own.
+    #[test]
+    fn the_texts_of_a_chart_are_read_whole() {
+        let xml = b"<c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>R&amp;D &#8364; <![CDATA[<2>]]></a:t></a:r></a:p></c:rich></c:tx></c:title></c:chart>";
+        let chart = parse_chart(xml).unwrap();
+        assert_eq!(chart.title(), Some("R&D \u{20AC} <2>"));
     }
 
     #[test]

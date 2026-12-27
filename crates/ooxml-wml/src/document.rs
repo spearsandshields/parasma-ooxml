@@ -14,7 +14,7 @@ use crate::ext;
 use crate::generated as types;
 use crate::generated_serializers::ToXml;
 use ooxml_opc::{Package, PackageWriter, Relationships, rel_type, rels_path_for};
-use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode};
+use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode, event_text};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
@@ -760,6 +760,7 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
     let mut props = CoreProperties::default();
     let mut in_core = false;
     let mut current_element: Option<&'static str> = None;
+    let mut text = String::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
@@ -792,24 +793,22 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
                 if local == b"coreProperties" {
                     in_core = false;
                 } else if in_core {
-                    current_element = None;
-                }
-            }
-            Ok(Event::Text(e)) if current_element.is_some() => {
-                let text = e.decode().ok().map(|s| s.into_owned());
-                match current_element {
-                    Some("title") => props.title = text,
-                    Some("creator") => props.creator = text,
-                    Some("subject") => props.subject = text,
-                    Some("description") => props.description = text,
-                    Some("keywords") => props.keywords = text,
-                    Some("category") => props.category = text,
-                    Some("lastModifiedBy") => props.last_modified_by = text,
-                    Some("revision") => props.revision = text,
-                    Some("created") => props.created = text,
-                    Some("modified") => props.modified = text,
-                    Some("contentStatus") => props.content_status = text,
-                    _ => {}
+                    // One without a text has no value.
+                    let text = Some(std::mem::take(&mut text)).filter(|text| !text.is_empty());
+                    match current_element.take() {
+                        Some("title") => props.title = text,
+                        Some("creator") => props.creator = text,
+                        Some("subject") => props.subject = text,
+                        Some("description") => props.description = text,
+                        Some("keywords") => props.keywords = text,
+                        Some("category") => props.category = text,
+                        Some("lastModifiedBy") => props.last_modified_by = text,
+                        Some("revision") => props.revision = text,
+                        Some("created") => props.created = text,
+                        Some("modified") => props.modified = text,
+                        Some("contentStatus") => props.content_status = text,
+                        _ => {}
+                    }
                 }
             }
             Ok(Event::Eof) => break,
@@ -818,6 +817,7 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
                     .with_context("docProps/core.xml")
                     .at_position(reader.error_position()));
             }
+            Ok(event) if current_element.is_some() => text += &event_text(&event),
             _ => {}
         }
         buf.clear();
@@ -837,6 +837,7 @@ fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
     let mut props = AppProperties::default();
     let mut in_props = false;
     let mut current_element: Option<&'static str> = None;
+    let mut text = String::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
@@ -871,36 +872,35 @@ fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
                 if local == b"Properties" {
                     in_props = false;
                 } else if in_props {
-                    current_element = None;
-                }
-            }
-            Ok(Event::Text(e)) if current_element.is_some() => {
-                let text = e.decode().ok().map(|s| s.into_owned());
-                match current_element {
-                    Some("Application") => props.application = text,
-                    Some("AppVersion") => props.app_version = text,
-                    Some("Company") => props.company = text,
-                    Some("Manager") => props.manager = text,
-                    Some("TotalTime") => {
-                        props.total_time = text.as_deref().and_then(|s| s.parse().ok())
+                    // One without a text has no value.
+                    let text = Some(std::mem::take(&mut text)).filter(|text| !text.is_empty());
+                    match current_element.take() {
+                        Some("Application") => props.application = text,
+                        Some("AppVersion") => props.app_version = text,
+                        Some("Company") => props.company = text,
+                        Some("Manager") => props.manager = text,
+                        Some("TotalTime") => {
+                            props.total_time = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Pages") => props.pages = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Words") => props.words = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Characters") => {
+                            props.characters = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("CharactersWithSpaces") => {
+                            props.characters_with_spaces =
+                                text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Paragraphs") => {
+                            props.paragraphs = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Lines") => props.lines = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Template") => props.template = text,
+                        Some("DocSecurity") => {
+                            props.doc_security = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        _ => {}
                     }
-                    Some("Pages") => props.pages = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Words") => props.words = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Characters") => {
-                        props.characters = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("CharactersWithSpaces") => {
-                        props.characters_with_spaces = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("Paragraphs") => {
-                        props.paragraphs = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("Lines") => props.lines = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Template") => props.template = text,
-                    Some("DocSecurity") => {
-                        props.doc_security = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    _ => {}
                 }
             }
             Ok(Event::Eof) => break,
@@ -909,6 +909,7 @@ fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
                     .with_context("docProps/app.xml")
                     .at_position(reader.error_position()));
             }
+            Ok(event) if current_element.is_some() => text += &event_text(&event),
             _ => {}
         }
         buf.clear();
@@ -1199,6 +1200,19 @@ mod tests {
         assert_eq!(props.created, Some("2024-01-15T10:30:00Z".to_string()));
         assert_eq!(props.modified, Some("2024-01-16T14:45:00Z".to_string()));
         assert_eq!(props.content_status, Some("Draft".to_string()));
+    }
+
+    /// References and CDATA come as events of their own.
+    #[test]
+    fn properties_are_read_whole() {
+        let xml = b"<cp:coreProperties><dc:title>R&amp;D &#8212; <![CDATA[<2>]]> end</dc:title><dc:creator></dc:creator></cp:coreProperties>";
+        let props = parse_core_properties(xml).unwrap();
+        assert_eq!(props.title.as_deref(), Some("R&D \u{2014} <2> end"));
+        assert_eq!(props.creator, None);
+        let xml = b"<Properties><Company>A &amp; B</Company><Pages>12</Pages></Properties>";
+        let props = parse_app_properties(xml).unwrap();
+        assert_eq!(props.company.as_deref(), Some("A & B"));
+        assert_eq!(props.pages, Some(12));
     }
 
     #[test]

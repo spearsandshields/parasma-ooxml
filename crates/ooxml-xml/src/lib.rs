@@ -13,7 +13,7 @@ pub mod serde_helpers;
 
 pub use raw_xml::{
     MAX_DEPTH, PositionedAttr, PositionedNode, RawXmlElement, RawXmlNode, RawXmlStreamReader,
-    resolve_reference, unescape,
+    event_text, resolve_reference, unescape,
 };
 pub use serde_helpers::{ooxml_bool, ooxml_bool_required};
 

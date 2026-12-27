@@ -8,6 +8,7 @@ use crate::parsers::FromXml;
 use crate::types;
 use ooxml_dml::ext::{TextBodyExt, TextParagraphExt, TextRunExt};
 use ooxml_opc::{Package, Relationships};
+use ooxml_xml::attribute_text;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
@@ -1055,7 +1056,7 @@ fn parse_slide_master(xml: &[u8], path: &str) -> SlideMaster {
                     b"p:cSld" => {
                         for attr in e.attributes().filter_map(|a| a.ok()) {
                             if attr.key.as_ref() == b"name" {
-                                name = Some(String::from_utf8_lossy(&attr.value).into_owned());
+                                name = Some(attribute_text(&attr.value).into_owned());
                             }
                         }
                     }
@@ -1069,8 +1070,7 @@ fn parse_slide_master(xml: &[u8], path: &str) -> SlideMaster {
                     b"a:clrScheme" => {
                         for attr in e.attributes().filter_map(|a| a.ok()) {
                             if attr.key.as_ref() == b"name" {
-                                color_scheme =
-                                    Some(String::from_utf8_lossy(&attr.value).into_owned());
+                                color_scheme = Some(attribute_text(&attr.value).into_owned());
                             }
                         }
                     }
@@ -1131,7 +1131,7 @@ fn parse_slide_layout(xml: &[u8], path: &str, master_rel_id: Option<String>) -> 
                     b"p:cSld" => {
                         for attr in e.attributes().filter_map(|a| a.ok()) {
                             if attr.key.as_ref() == b"name" {
-                                name = Some(String::from_utf8_lossy(&attr.value).into_owned());
+                                name = Some(attribute_text(&attr.value).into_owned());
                             }
                         }
                     }
@@ -1557,6 +1557,17 @@ fn parse_diagram_style(xml: &[u8]) -> Result<ooxml_dml::types::DiagramStyleDefin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_are_read_with_their_references() {
+        let xml = br#"<p:sldMaster><p:cSld name="R&amp;D &#8212;"/><a:clrScheme name="&#x201C;A&#x201D;"/></p:sldMaster>"#;
+        let master = parse_slide_master(xml, "");
+        assert_eq!(master.name.as_deref(), Some("R&D \u{2014}"));
+        assert_eq!(master.color_scheme.as_deref(), Some("\u{201C}A\u{201D}"));
+        let xml = br#"<p:sldLayout><p:cSld name="A &lt; B"/></p:sldLayout>"#;
+        let layout = parse_slide_layout(xml, "", None);
+        assert_eq!(layout.name.as_deref(), Some("A < B"));
+    }
 
     #[test]
     fn test_resolve_path() {
