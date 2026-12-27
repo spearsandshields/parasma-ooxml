@@ -22,6 +22,10 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   slash, which the standard does not allow and some programs write. Of two entries with one key
   the first is read. `.rels` and `[Content_Types].xml` are read with a namespace prefix and with
   end tags. A lookup no longer goes through the names of all parts.
+- **Parts in UTF-16, ISO-8859-1 and windows-1252 are read** (`fix(opc)`). ECMA-376 Part 2 allows
+  UTF-16, and some programs write parts in the encoding of their system and say so in the XML
+  declaration. The parsers take UTF-8 and gave such text as empty. `Package::read_part` now gives
+  the XML of these in UTF-8. `xml_in_utf8` does it for a caller of `open_part`.
 - **A missing value does not take its neighbours with it** (`fix(codegen)`). An element without an
   attribute that the schema requires was an error for all that is around it, up to the whole
   part. Now a number or a text that is missing is zero or empty, as is a child with a default. An

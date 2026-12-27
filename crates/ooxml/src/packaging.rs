@@ -11,6 +11,7 @@
 //! - Various parts (XML files, images, etc.)
 //! - Part-specific relationships in `*/_rels/*.rels`
 
+use crate::encoding::xml_in_utf8;
 use crate::error::{Error, Result};
 use crate::xml::{attribute, for_each_element};
 use std::collections::HashMap;
@@ -90,7 +91,7 @@ impl<R: Read + Seek> Package<R> {
     }
 
     /// A part's contents as a stream, for a caller that will not take a part
-    /// of any size.
+    /// of any size. They are as the package has them ([`xml_in_utf8`]).
     pub fn open_part(&mut self, path: &str) -> Result<impl Read + '_> {
         let entry = self.parts.get(&part_key(path)).copied();
         entry
@@ -98,8 +99,12 @@ impl<R: Read + Seek> Package<R> {
             .ok_or_else(|| Error::MissingPart(path.into()))
     }
 
-    /// Read a part's contents as bytes.
+    /// Read a part's contents as bytes, those of XML in UTF-8 ([`xml_in_utf8`]).
     pub fn read_part(&mut self, path: &str) -> Result<Vec<u8>> {
+        self.read_part_as_stored(path).map(xml_in_utf8)
+    }
+
+    fn read_part_as_stored(&mut self, path: &str) -> Result<Vec<u8>> {
         let mut contents = Vec::new();
         self.open_part(path)?.read_to_end(&mut contents)?;
         Ok(contents)
@@ -165,7 +170,7 @@ impl<R: Read + Seek> Package<R> {
             let data = if let Some(replacement) = replacements.get(&part_key(name)) {
                 replacement.to_vec()
             } else {
-                self.read_part(name)?
+                self.read_part_as_stored(name)?
             };
             writer.add_part(name, ct, &data)?;
         }
@@ -538,6 +543,32 @@ mod tests {
         assert_eq!(pkg.content_type(target), Some("book"));
         assert_eq!(pkg.content_type("a.xml"), Some("xml"));
         assert!(!pkg.has_part("xl/workbook.xm"));
+    }
+
+    #[test]
+    fn xml_in_another_encoding_is_read_and_copied_as_it_is() {
+        let types = "<Types/>".encode_utf16().flat_map(u16::to_le_bytes);
+        let types: Vec<u8> = [0xFF, 0xFE].into_iter().chain(types).collect();
+        let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>\xE9</a>";
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in [(CONTENT_TYPES, &types[..]), ("a.xml", latin)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        let mut pkg = Package::open(zip.finish().unwrap()).unwrap();
+        let part = pkg.read_part_string("a.xml").unwrap();
+        assert!(part.ends_with("<a>é</a>"), "{part}");
+
+        let mut writer = PackageWriter::new(Cursor::new(Vec::new()));
+        pkg.copy_to_writer(&mut writer, &HashMap::new()).unwrap();
+        let mut copy = Package::open(writer.finish().unwrap()).unwrap();
+        let mut copied = Vec::new();
+        copy.open_part("a.xml")
+            .unwrap()
+            .read_to_end(&mut copied)
+            .unwrap();
+        assert_eq!(copied, latin);
     }
 
     #[test]
