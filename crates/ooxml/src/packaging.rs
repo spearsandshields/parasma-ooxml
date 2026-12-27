@@ -14,6 +14,7 @@
 use crate::encoding::xml_in_utf8;
 use crate::error::{Error, Result};
 use crate::xml::{attribute, for_each_element};
+use quick_xml::escape::escape;
 use std::collections::HashMap;
 use std::io::{Read, Seek, Write};
 use zip::read::ZipArchive;
@@ -293,14 +294,16 @@ impl ContentTypes {
         for (ext, ct) in &self.defaults {
             xml.push_str(&format!(
                 r#"<Default Extension="{}" ContentType="{}"/>"#,
-                ext, ct
+                escape(ext),
+                escape(ct)
             ));
         }
 
         for (part, ct) in self.overrides.values() {
             xml.push_str(&format!(
                 r#"<Override PartName="/{}" ContentType="{}"/>"#,
-                part, ct
+                escape(part),
+                escape(ct)
             ));
         }
 
@@ -594,6 +597,16 @@ mod tests {
         let types = ContentTypes::parse(xml.as_bytes()).unwrap();
         assert_eq!(types.get("i.png"), Some("image/png"));
         assert_eq!(types.get("a.xml"), Some("a"));
+    }
+
+    #[test]
+    fn the_name_of_a_part_can_have_a_reference() {
+        let xml = r#"<Types><Override PartName="/xl/R&amp;D&#46;xml" ContentType="a"/></Types>"#;
+        let types = ContentTypes::parse(xml.as_bytes()).unwrap();
+        let written = ContentTypes::parse(types.serialize().as_bytes()).unwrap();
+        for types in [types, written] {
+            assert_eq!(types.get("xl/R&D.xml"), Some("a"));
+        }
     }
 
     #[test]

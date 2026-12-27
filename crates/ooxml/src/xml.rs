@@ -2,6 +2,7 @@
 //! and the `.rels` parts: both are flat lists of elements with attributes.
 
 use crate::error::Result;
+use ooxml_xml::attribute_text;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::io::Read;
@@ -24,9 +25,9 @@ pub(crate) fn for_each_element<R: Read>(
     }
 }
 
-/// The value of the attribute `name` as it is written, its references unread.
+/// The value of the attribute `name`, with its references read.
 pub(crate) fn attribute(element: &BytesStart, name: &[u8]) -> Option<String> {
     let mut attributes = element.attributes().filter_map(|a| a.ok());
     let found = attributes.find(|a| a.key.as_ref() == name)?;
-    Some(String::from_utf8_lossy(&found.value).into_owned())
+    Some(attribute_text(&found.value).into_owned())
 }

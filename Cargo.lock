@@ -657,6 +657,7 @@ dependencies = [
 name = "ooxml-opc"
 version = "0.1.1-alpha.2.parasma.6"
 dependencies = [
+ "ooxml-xml",
  "quick-xml",
  "thiserror",
  "zip",

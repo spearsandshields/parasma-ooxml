@@ -17,6 +17,7 @@
 
 use crate::error::Result;
 use crate::xml::{attribute, for_each_element};
+use quick_xml::escape::escape;
 use std::collections::HashMap;
 use std::io::Read;
 
@@ -72,7 +73,9 @@ impl Relationships {
         for rel in self.relationships.values() {
             xml.push_str(&format!(
                 r#"<Relationship Id="{}" Type="{}" Target="{}""#,
-                rel.id, rel.relationship_type, rel.target
+                escape(&rel.id),
+                escape(&rel.relationship_type),
+                escape(&rel.target)
             ));
             if rel.target_mode == TargetMode::External {
                 xml.push_str(r#" TargetMode="External""#);
@@ -143,7 +146,8 @@ pub struct Relationship {
     pub id: String,
     /// Relationship type URI.
     pub relationship_type: String,
-    /// Target path (relative to the source part, or absolute if external).
+    /// Target path (relative to the source part, or absolute if external), as text:
+    /// what the file has as `&amp;` is `&` here.
     pub target: String,
     /// Whether the target is internal or external.
     pub target_mode: TargetMode,
@@ -376,6 +380,31 @@ mod tests {
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed.get("rId1").unwrap().target, "word/document.xml");
         assert!(parsed.get("rId2").unwrap().is_external());
+    }
+
+    /// XML 1.0 section 4.1. A value goes back into the file with what would end it
+    /// escaped.
+    #[test]
+    fn references_are_read_and_written() {
+        let xml = r#"<Relationships><Relationship Id="a" Type="t" Target="https://a.test/?x=1&amp;y=&#x201C;2&#8221;&#38;amp;" TargetMode="External"/><Relationship Id="&#98;" Type="t" Target="media/R&amp;D.png"/></Relationships>"#;
+        let read = Relationships::parse(xml.as_bytes()).unwrap();
+        let written = Relationships::parse(read.serialize().as_bytes()).unwrap();
+        for rels in [read, written] {
+            let target = |id: &str| rels.get(id).unwrap().target.as_str();
+            assert_eq!(target("a"), "https://a.test/?x=1&y=\u{201C}2\u{201D}&amp;");
+            assert_eq!(target("b"), "media/R&D.png");
+        }
+        let mut rels = Relationships::new();
+        rels.add(Relationship::external(
+            "c",
+            "t",
+            "https://a.test/?q=\"<a>\"&b",
+        ));
+        let written = Relationships::parse(rels.serialize().as_bytes()).unwrap();
+        assert_eq!(
+            written.get("c").unwrap().target,
+            "https://a.test/?q=\"<a>\"&b"
+        );
     }
 
     #[test]

@@ -39,6 +39,9 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   only what follows the last reference in a value, the texts of a chart lost every reference, and
   the names of slide masters, layouts and colour schemes had them as written. `event_text` in
   `ooxml-xml` says what an event has of a text.
+- **Relationships and content types are text** (`fix(opc)`). `Relationship::target` and the other
+  values have their references read, and are escaped when they are written. A target was as the file
+  has it, so a caller of `target` that unescaped it must no longer do so.
 - **CDATA is text** (`fix(codegen)`). An element with both text and attributes, such as `w:t`, a
   cell's `f` and a defined name, lost what stands in a CDATA section.
 - **A cell can hold a date** (`fix(sml)`). `CellType` has the `d` of §18.18.11.
