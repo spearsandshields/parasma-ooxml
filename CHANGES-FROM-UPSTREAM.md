@@ -45,6 +45,8 @@ Base: upstream `master` at `28915f1` (2026-10-18).
 - **CDATA is text** (`fix(codegen)`). An element with both text and attributes, such as `w:t`, a
   cell's `f` and a defined name, lost what stands in a CDATA section.
 - **A cell can hold a date** (`fix(sml)`). `CellType` has the `d` of §18.18.11.
+- **A document opens without its styles and properties** (`fix(wml)`) where these parts are missing
+  or broken. Each of them was an error for the whole document.
 - **A document without `w:body` reads as empty** (`fix(wml)`) instead of panicking in
   `Document::body()`; `body_mut()` creates the body on demand.
 - **References survive a raw element** (`fix(xml)`). `RawXmlElement` dropped a character reference

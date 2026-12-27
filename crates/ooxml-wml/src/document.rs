@@ -84,40 +84,35 @@ impl<R: Read + Seek> Document<R> {
         // Load styles using the generated parser.
         // Check package-level rels first, then document-level rels (where real
         // .docx files from Word typically reference styles).
-        let (gen_styles, styles_path) = if let Some(styles_rel) = rels.get_by_type(rel_type::STYLES)
-        {
-            let path = resolve_path("", &styles_rel.target);
-            let styles_xml = package.read_part(&path)?;
-            (ext::parse_styles(&styles_xml)?, Some(path))
-        } else if let Some(styles_rel) = doc_rels.get_by_type(rel_type::STYLES) {
-            let path = resolve_path(&doc_path, &styles_rel.target);
-            let styles_xml = package.read_part(&path)?;
-            (ext::parse_styles(&styles_xml)?, Some(path))
-        } else {
-            (types::Styles::default(), None)
-        };
+        // The text does not need them, nor the properties: where one of these
+        // parts is missing or can not be read, the document opens without it.
+        let styles_path = rels
+            .get_by_type(rel_type::STYLES)
+            .map(|rel| resolve_path("", &rel.target))
+            .or_else(|| {
+                let rel = doc_rels.get_by_type(rel_type::STYLES)?;
+                Some(resolve_path(&doc_path, &rel.target))
+            });
+        let (styles_path, gen_styles) = styles_path
+            .and_then(|path| {
+                let styles = ext::parse_styles(&package.read_part(&path).ok()?).ok()?;
+                Some((path, styles))
+            })
+            .unzip();
 
-        // Load core properties if available
-        let core_properties = if let Some(core_rel) = rels.get_by_type(rel_type::CORE_PROPERTIES) {
-            let core_xml = package.read_part(&resolve_path("", &core_rel.target))?;
-            Some(parse_core_properties(&core_xml)?)
-        } else {
-            None
+        let mut properties = |rel_type| {
+            let rel = rels.get_by_type(rel_type)?;
+            package.read_part(&resolve_path("", &rel.target)).ok()
         };
-
-        // Load app properties if available
-        let app_properties = if let Some(app_rel) = rels.get_by_type(rel_type::EXTENDED_PROPERTIES)
-        {
-            let app_xml = package.read_part(&resolve_path("", &app_rel.target))?;
-            Some(parse_app_properties(&app_xml)?)
-        } else {
-            None
-        };
+        let core_properties = properties(rel_type::CORE_PROPERTIES)
+            .and_then(|core_xml| parse_core_properties(&core_xml).ok());
+        let app_properties = properties(rel_type::EXTENDED_PROPERTIES)
+            .and_then(|app_xml| parse_app_properties(&app_xml).ok());
 
         Ok(Self {
             package,
             gen_doc,
-            gen_styles,
+            gen_styles: gen_styles.unwrap_or_default(),
             doc_rels,
             doc_path,
             styles_path,

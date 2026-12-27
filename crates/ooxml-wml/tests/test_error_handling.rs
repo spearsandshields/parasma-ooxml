@@ -204,3 +204,44 @@ fn test_document_without_body() {
     assert!(doc.body_mut().block_content.is_empty());
     assert!(doc.gen_doc().body.is_some(), "body_mut materialises a body");
 }
+
+/// The text of a document does not need its styles or its properties: one whose
+/// relationships lead to parts that are missing or broken opens without them.
+#[test]
+fn a_document_opens_without_its_styles_and_properties() {
+    use std::io::Write;
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const META: &str =
+        "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
+    let root = format!(
+        r#"<Relationships><Relationship Id="a" Type="{REL}/officeDocument" Target="word/document.xml"/><Relationship Id="b" Type="{META}" Target="docProps/core.xml"/><Relationship Id="c" Type="{REL}/extended-properties" Target="docProps/app.xml"/></Relationships>"#
+    );
+    let own = format!(
+        r#"<Relationships><Relationship Id="s" Type="{REL}/styles" Target="styles.xml"/></Relationships>"#
+    );
+    let parts = [
+        ("[Content_Types].xml", "<Types/>"),
+        ("_rels/.rels", &root),
+        ("word/_rels/document.xml.rels", &own),
+        (
+            "word/document.xml",
+            "<w:document><w:body><w:p><w:r><w:t>text</w:t></w:r></w:p></w:body></w:document>",
+        ),
+    ];
+    let broken = [
+        ("docProps/core.xml", "<a></b>"),
+        ("docProps/app.xml", "<a></b>"),
+        ("word/styles.xml", "<w:styles></w:style>"),
+    ];
+    for parts in [&parts[..], &[&parts[..], &broken[..]].concat()] {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, xml) in parts {
+            let options = zip::write::SimpleFileOptions::default();
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(xml.as_bytes()).unwrap();
+        }
+        let doc = Doc::from_reader(writer.finish().unwrap()).unwrap();
+        assert_eq!(doc.body().block_content.len(), 1);
+        assert!(doc.core_properties().is_none() && doc.app_properties().is_none());
+    }
+}
