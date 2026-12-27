@@ -547,3 +547,14 @@ fn references_are_read_in_text_and_in_attributes() {
     let level: CTLevelText = parse_from_xml(r#"<w:lvlText w:val="&#8226; &amp;"/>"#).unwrap();
     assert_eq!(level.value.as_deref(), Some("• &"));
 }
+
+/// XML 1.0 section 2.7: what stands in CDATA is text, and nothing in it is markup.
+#[test]
+fn cdata_is_text() {
+    let run = "<w:r><w:t>a <![CDATA[<b> &amp; ]]>&amp; c</w:t></w:r>";
+    let run: Run = parse_from_xml(run).unwrap();
+    let RunContent::T(text) = &run.run_content[0] else {
+        panic!("a text")
+    };
+    assert_eq!(text.text.as_deref(), Some("a <b> &amp; & c"));
+}

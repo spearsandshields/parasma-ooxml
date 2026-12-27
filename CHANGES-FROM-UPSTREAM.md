@@ -35,6 +35,8 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   element is left out; `ParseError::MissingAttribute` holds a `&'static str` for it.
 - **References are read everywhere** (`fix(codegen)`). The generated parsers dropped a character
   reference such as `&#8364;` in text and gave every reference in an attribute as it is written.
+- **CDATA is text** (`fix(codegen)`). An element with both text and attributes, such as `w:t`, a
+  cell's `f` and a defined name, lost what stands in a CDATA section.
 - **A cell can hold a date** (`fix(sml)`). `CellType` has the `d` of §18.18.11.
 - **A document without `w:body` reads as empty** (`fix(wml)`) instead of panicking in
   `Document::body()`; `body_mut()` creates the body on demand.

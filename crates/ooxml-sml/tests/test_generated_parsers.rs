@@ -366,3 +366,13 @@ fn a_date_cell_is_one() {
     assert_eq!(cell.cell_type, Some(CellType::D));
     assert_eq!(cell.value.as_deref(), Some("2020-02-29"));
 }
+
+/// XML 1.0 section 2.7: what stands in CDATA is text, and nothing in it is markup.
+#[test]
+fn cdata_is_text() {
+    let cell = r#"<c r="A1" t="str"><f><![CDATA[IF(B1<2,"&","")]]></f><v><![CDATA[&]]></v></c>"#;
+    let cell: Cell = parse_from_xml(cell).unwrap();
+    let formula = cell.formula.as_ref().and_then(|f| f.text.as_deref());
+    assert_eq!(formula, Some(r#"IF(B1<2,"&","")"#));
+    assert_eq!(cell.value.as_deref(), Some("&"));
+}

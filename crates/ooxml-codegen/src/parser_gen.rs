@@ -1055,26 +1055,28 @@ impl<'a> ParserGenerator<'a> {
 
             // Handle text content if any text fields.
             // Text arrives split across several events where there are references
-            // in it (&amp;, &#8364;), each of which is a GeneralRef event.
+            // in it (&amp;, &#8364;), each of which is a GeneralRef event, or CDATA.
             if !text_fields.is_empty() {
-                writeln!(code, "                    Event::Text(e) => {{").unwrap();
-                writeln!(
-                    code,
-                    "                        let s = e.decode().unwrap_or_default();"
-                )
-                .unwrap();
-                for field in &text_fields {
-                    let base_name = field.name.strip_prefix("r#").unwrap_or(&field.name);
-                    let base_name = base_name.trim_start_matches('_');
-                    let var_name = format!("f_{}", base_name);
+                for event in ["Text", "CData"] {
+                    writeln!(code, "                    Event::{event}(e) => {{").unwrap();
                     writeln!(
                         code,
-                        "                        {}.get_or_insert_with(String::new).push_str(&s);",
-                        var_name
+                        "                        let s = e.decode().unwrap_or_default();"
                     )
                     .unwrap();
+                    for field in &text_fields {
+                        let base_name = field.name.strip_prefix("r#").unwrap_or(&field.name);
+                        let base_name = base_name.trim_start_matches('_');
+                        let var_name = format!("f_{}", base_name);
+                        writeln!(
+                            code,
+                            "                        {}.get_or_insert_with(String::new).push_str(&s);",
+                            var_name
+                        )
+                        .unwrap();
+                    }
+                    writeln!(code, "                    }}").unwrap();
                 }
-                writeln!(code, "                    }}").unwrap();
                 writeln!(code, "                    Event::GeneralRef(e) => {{").unwrap();
                 writeln!(
                     code,

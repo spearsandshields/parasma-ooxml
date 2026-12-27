@@ -15021,6 +15021,10 @@ impl FromXml for Text {
                         let s = e.decode().unwrap_or_default();
                         f_text.get_or_insert_with(String::new).push_str(&s);
                     }
+                    Event::CData(e) => {
+                        let s = e.decode().unwrap_or_default();
+                        f_text.get_or_insert_with(String::new).push_str(&s);
+                    }
                     Event::GeneralRef(e) => {
                         let name = e.decode().unwrap_or_default();
                         if let Some(c) = resolve_reference(&name) {

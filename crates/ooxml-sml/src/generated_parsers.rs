@@ -27709,6 +27709,10 @@ impl FromXml for CellFormula {
                         let s = e.decode().unwrap_or_default();
                         f_text.get_or_insert_with(String::new).push_str(&s);
                     }
+                    Event::CData(e) => {
+                        let s = e.decode().unwrap_or_default();
+                        f_text.get_or_insert_with(String::new).push_str(&s);
+                    }
                     Event::GeneralRef(e) => {
                         let name = e.decode().unwrap_or_default();
                         if let Some(c) = resolve_reference(&name) {
@@ -41712,6 +41716,10 @@ impl FromXml for TableFormula {
                         let s = e.decode().unwrap_or_default();
                         f_text.get_or_insert_with(String::new).push_str(&s);
                     }
+                    Event::CData(e) => {
+                        let s = e.decode().unwrap_or_default();
+                        f_text.get_or_insert_with(String::new).push_str(&s);
+                    }
                     Event::GeneralRef(e) => {
                         let name = e.decode().unwrap_or_default();
                         if let Some(c) = resolve_reference(&name) {
@@ -44495,6 +44503,10 @@ impl FromXml for DefinedName {
                         }
                     }
                     Event::Text(e) => {
+                        let s = e.decode().unwrap_or_default();
+                        f_text.get_or_insert_with(String::new).push_str(&s);
+                    }
+                    Event::CData(e) => {
                         let s = e.decode().unwrap_or_default();
                         f_text.get_or_insert_with(String::new).push_str(&s);
                     }
