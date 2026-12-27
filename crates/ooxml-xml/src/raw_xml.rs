@@ -56,8 +56,9 @@ pub fn event_text<'a>(event: &'a Event<'_>) -> Cow<'a, str> {
 }
 
 /// Escaped text, such as the value of a [`RawXmlElement`] attribute, with its
-/// references read. What is no reference, or stands for no character, stays as
-/// it is written.
+/// references read. One by a number that XML does not allow as a character
+/// gives nothing, as in a text. What is no reference, or names an entity that is
+/// not known, stays as it is written.
 pub fn unescape(escaped: &str) -> Cow<'_, str> {
     if !escaped.contains('&') {
         return Cow::Borrowed(escaped);
@@ -67,10 +68,12 @@ pub fn unescape(escaped: &str) -> Cow<'_, str> {
     while let Some(at) = rest.find('&') {
         text.push_str(&rest[..at]);
         rest = &rest[at..];
-        let read = leading_reference(rest)
-            .and_then(|name| Some((resolve_reference(name)?, name.len() + 2)));
-        let (c, len) = read.unwrap_or(('&', 1));
-        text.push(c);
+        let reference = leading_reference(rest).map(|name| (name, resolve_reference(name)));
+        let (c, len) = match reference {
+            Some((name, c)) if c.is_some() || name.starts_with('#') => (c, name.len() + 2),
+            _ => (Some('&'), 1),
+        };
+        text.extend(c);
         rest = &rest[len..];
     }
     text.push_str(rest);
@@ -746,7 +749,9 @@ mod tests {
         for (raw, text) in [
             ("plain", "plain"),
             ("&lt;&#x2211;&amp;lt;", "<\u{2211}&lt;"),
-            ("a & b &bogus; &#0; &gt;", "a & b &bogus; &#0; >"),
+            ("a & b &bogus; &gt;", "a & b &bogus; >"),
+            // As in a text: no character is nothing.
+            ("a&#0;b&#xFFFE;c&#x1F;&#1114112;&#x;d", "abcd"),
             ("&#8721", "&#8721"),
             ("&", "&"),
             ("&;&", "&;&"),

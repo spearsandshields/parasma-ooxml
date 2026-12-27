@@ -35,6 +35,7 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   element is left out; `ParseError::MissingAttribute` holds a `&'static str` for it.
 - **References are read everywhere** (`fix(codegen)`). The generated parsers dropped a character
   reference such as `&#8364;` in text and gave every reference in an attribute as it is written.
+  A number that XML does not allow as a character, such as `&#0;`, gives nothing in either.
 - **The other readers take references and CDATA too** (`fix`). The properties of a document kept
   only what follows the last reference in a value, the texts of a chart lost every reference, and
   the names of slide masters, layouts and colour schemes had them as written. `event_text` in
