@@ -58,8 +58,10 @@ Base: upstream `master` at `28915f1` (2026-10-18).
   in text and escaped every reference in an attribute a second time when it was parsed or written,
   so `parse_as` read other values than a direct parse. `resolve_reference` and `unescape` are the
   one place that resolves them.
-- **Nesting is bounded** (`fix(xml)`, `fix(omml)`). A raw element nested past 256 levels, or math
-  past 64 arguments, is an error instead of a stack overflow, which aborts the process.
+- **Nesting of raw elements and math is bounded** (`fix(xml)`, `fix(omml)`). A raw element nested
+  past 256 levels, or math past 64 arguments, is an error instead of a stack overflow, which
+  aborts the process. The generated parsers have no nesting limit of their own: a caller that
+  reads untrusted files has to limit the depth before it parses.
 - **Math is read whole** (`fix(omml)`). `m:t` keeps references and CDATA, an argument without
   content stays an argument, a character property without a value means no character rather than
   the default one, and every property is read in both its empty-tag and its start/end-tag form.
@@ -94,10 +96,14 @@ Base: upstream `master` at `28915f1` (2026-10-18).
 - `RawXmlElement::parse_as` and the readers of `document.rs` read through `Cursor<&[u8]>`, as all
   callers of the generated parsers do (`build(xml)`). Each is generic over its source, so every
   other one compiles a second copy.
+- `zip` is at 9.x (`fix(deps)`), which clears the advisories against 7.x. zip 9 reports an
+  undecodable entry name as an error: `has_part` treats such an entry as absent and `parts()`
+  skips it.
 - The 1×1 fixture PNG is solid red rather than white so a rendered image is distinguishable
   from a blank page (`fixtures(wml)`).
 - Clippy lints new in Rust 1.95 are cleared so `cargo clippy --all-targets --all-features
-  -- -D warnings` passes on the current stable toolchain (`chore`).
+  -- -D warnings` passes. CI is pinned to Rust 1.95.0, so lints added in later releases do not
+  fail it (`chore`, `ci`).
 - The four codegen tests that read the ECMA-376 RELAX NG schemas skip, with a note, when the
   gitignored `spec/` download is absent instead of panicking on every CI runner (`test(codegen)`).
 
