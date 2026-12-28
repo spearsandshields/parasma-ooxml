@@ -32,10 +32,15 @@
 //! # Ok::<(), ooxml_opc::Error>(())
 //! ```
 
+mod encoding;
 pub mod error;
 pub mod packaging;
 pub mod relationships;
+mod xml;
 
+pub use encoding::xml_in_utf8;
 pub use error::{Error, Result};
-pub use packaging::{ContentTypes, Package, PackageWriter, content_type, resolve_part_path};
+pub use packaging::{
+    ContentTypes, Package, PackageWriter, content_type, part_key, resolve_part_path,
+};
 pub use relationships::{Relationship, Relationships, TargetMode, rel_type, rels_path_for};

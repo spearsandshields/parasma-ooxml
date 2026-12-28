@@ -14,11 +14,11 @@ use crate::ext;
 use crate::generated as types;
 use crate::generated_serializers::ToXml;
 use ooxml_opc::{Package, PackageWriter, Relationships, rel_type, rels_path_for};
-use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode};
+use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode, event_text};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::fs::File;
-use std::io::{BufReader, Read, Seek};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 
 /// A Word document (.docx file).
@@ -84,40 +84,35 @@ impl<R: Read + Seek> Document<R> {
         // Load styles using the generated parser.
         // Check package-level rels first, then document-level rels (where real
         // .docx files from Word typically reference styles).
-        let (gen_styles, styles_path) = if let Some(styles_rel) = rels.get_by_type(rel_type::STYLES)
-        {
-            let path = resolve_path("", &styles_rel.target);
-            let styles_xml = package.read_part(&path)?;
-            (ext::parse_styles(&styles_xml)?, Some(path))
-        } else if let Some(styles_rel) = doc_rels.get_by_type(rel_type::STYLES) {
-            let path = resolve_path(&doc_path, &styles_rel.target);
-            let styles_xml = package.read_part(&path)?;
-            (ext::parse_styles(&styles_xml)?, Some(path))
-        } else {
-            (types::Styles::default(), None)
-        };
+        // The text does not need them, nor the properties: where one of these
+        // parts is missing or can not be read, the document opens without it.
+        let styles_path = rels
+            .get_by_type(rel_type::STYLES)
+            .map(|rel| resolve_path("", &rel.target))
+            .or_else(|| {
+                let rel = doc_rels.get_by_type(rel_type::STYLES)?;
+                Some(resolve_path(&doc_path, &rel.target))
+            });
+        let (styles_path, gen_styles) = styles_path
+            .and_then(|path| {
+                let styles = ext::parse_styles(&package.read_part(&path).ok()?).ok()?;
+                Some((path, styles))
+            })
+            .unzip();
 
-        // Load core properties if available
-        let core_properties = if let Some(core_rel) = rels.get_by_type(rel_type::CORE_PROPERTIES) {
-            let core_xml = package.read_part(&resolve_path("", &core_rel.target))?;
-            Some(parse_core_properties(&core_xml)?)
-        } else {
-            None
+        let mut properties = |rel_type| {
+            let rel = rels.get_by_type(rel_type)?;
+            package.read_part(&resolve_path("", &rel.target)).ok()
         };
-
-        // Load app properties if available
-        let app_properties = if let Some(app_rel) = rels.get_by_type(rel_type::EXTENDED_PROPERTIES)
-        {
-            let app_xml = package.read_part(&resolve_path("", &app_rel.target))?;
-            Some(parse_app_properties(&app_xml)?)
-        } else {
-            None
-        };
+        let core_properties = properties(rel_type::CORE_PROPERTIES)
+            .and_then(|core_xml| parse_core_properties(&core_xml).ok());
+        let app_properties = properties(rel_type::EXTENDED_PROPERTIES)
+            .and_then(|app_xml| parse_app_properties(&app_xml).ok());
 
         Ok(Self {
             package,
             gen_doc,
-            gen_styles,
+            gen_styles: gen_styles.unwrap_or_default(),
             doc_rels,
             doc_path,
             styles_path,
@@ -226,6 +221,19 @@ impl<R: Read + Seek> Document<R> {
     /// Get document relationships (for advanced use).
     pub fn doc_relationships(&self) -> &Relationships {
         &self.doc_rels
+    }
+
+    /// The name of the part that `target`, of one of the
+    /// [`doc_relationships`](Self::doc_relationships), leads to.
+    pub fn part_path(&self, target: &str) -> String {
+        resolve_path(&self.doc_path, target)
+    }
+
+    /// The name of the first part to which the document has a relationship of
+    /// the type `rel_type`, one of `ooxml_opc::rel_type`.
+    pub fn related_part(&self, rel_type: &str) -> Option<String> {
+        let rel = self.doc_rels.get_by_type(rel_type)?;
+        Some(self.part_path(&rel.target))
     }
 
     /// Load a header part by its relationship ID.
@@ -593,7 +601,7 @@ const EL_COMPAT_SETTING: &[u8] = b"compatSetting";
 ///
 /// The structure is `<w:settings>` containing various setting elements.
 fn parse_settings(xml: &[u8]) -> Result<DocumentSettings> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();
@@ -753,13 +761,14 @@ fn parse_settings(xml: &[u8]) -> Result<DocumentSettings> {
 /// The structure is `<cp:coreProperties>` containing Dublin Core metadata.
 /// Uses namespaces: dc (Dublin Core elements), dcterms (Dublin Core terms), cp (core properties).
 fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();
     let mut props = CoreProperties::default();
     let mut in_core = false;
     let mut current_element: Option<&'static str> = None;
+    let mut text = String::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
@@ -792,24 +801,22 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
                 if local == b"coreProperties" {
                     in_core = false;
                 } else if in_core {
-                    current_element = None;
-                }
-            }
-            Ok(Event::Text(e)) if current_element.is_some() => {
-                let text = e.decode().ok().map(|s| s.into_owned());
-                match current_element {
-                    Some("title") => props.title = text,
-                    Some("creator") => props.creator = text,
-                    Some("subject") => props.subject = text,
-                    Some("description") => props.description = text,
-                    Some("keywords") => props.keywords = text,
-                    Some("category") => props.category = text,
-                    Some("lastModifiedBy") => props.last_modified_by = text,
-                    Some("revision") => props.revision = text,
-                    Some("created") => props.created = text,
-                    Some("modified") => props.modified = text,
-                    Some("contentStatus") => props.content_status = text,
-                    _ => {}
+                    // One without a text has no value.
+                    let text = Some(std::mem::take(&mut text)).filter(|text| !text.is_empty());
+                    match current_element.take() {
+                        Some("title") => props.title = text,
+                        Some("creator") => props.creator = text,
+                        Some("subject") => props.subject = text,
+                        Some("description") => props.description = text,
+                        Some("keywords") => props.keywords = text,
+                        Some("category") => props.category = text,
+                        Some("lastModifiedBy") => props.last_modified_by = text,
+                        Some("revision") => props.revision = text,
+                        Some("created") => props.created = text,
+                        Some("modified") => props.modified = text,
+                        Some("contentStatus") => props.content_status = text,
+                        _ => {}
+                    }
                 }
             }
             Ok(Event::Eof) => break,
@@ -818,6 +825,7 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
                     .with_context("docProps/core.xml")
                     .at_position(reader.error_position()));
             }
+            Ok(event) if current_element.is_some() => text += &event_text(&event),
             _ => {}
         }
         buf.clear();
@@ -830,13 +838,14 @@ fn parse_core_properties(xml: &[u8]) -> Result<CoreProperties> {
 ///
 /// The structure is `<Properties>` containing extended property elements.
 fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = Reader::from_reader(Cursor::new(xml));
     reader.config_mut().trim_text(false);
 
     let mut buf = Vec::new();
     let mut props = AppProperties::default();
     let mut in_props = false;
     let mut current_element: Option<&'static str> = None;
+    let mut text = String::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
@@ -871,36 +880,35 @@ fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
                 if local == b"Properties" {
                     in_props = false;
                 } else if in_props {
-                    current_element = None;
-                }
-            }
-            Ok(Event::Text(e)) if current_element.is_some() => {
-                let text = e.decode().ok().map(|s| s.into_owned());
-                match current_element {
-                    Some("Application") => props.application = text,
-                    Some("AppVersion") => props.app_version = text,
-                    Some("Company") => props.company = text,
-                    Some("Manager") => props.manager = text,
-                    Some("TotalTime") => {
-                        props.total_time = text.as_deref().and_then(|s| s.parse().ok())
+                    // One without a text has no value.
+                    let text = Some(std::mem::take(&mut text)).filter(|text| !text.is_empty());
+                    match current_element.take() {
+                        Some("Application") => props.application = text,
+                        Some("AppVersion") => props.app_version = text,
+                        Some("Company") => props.company = text,
+                        Some("Manager") => props.manager = text,
+                        Some("TotalTime") => {
+                            props.total_time = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Pages") => props.pages = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Words") => props.words = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Characters") => {
+                            props.characters = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("CharactersWithSpaces") => {
+                            props.characters_with_spaces =
+                                text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Paragraphs") => {
+                            props.paragraphs = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        Some("Lines") => props.lines = text.as_deref().and_then(|s| s.parse().ok()),
+                        Some("Template") => props.template = text,
+                        Some("DocSecurity") => {
+                            props.doc_security = text.as_deref().and_then(|s| s.parse().ok())
+                        }
+                        _ => {}
                     }
-                    Some("Pages") => props.pages = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Words") => props.words = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Characters") => {
-                        props.characters = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("CharactersWithSpaces") => {
-                        props.characters_with_spaces = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("Paragraphs") => {
-                        props.paragraphs = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    Some("Lines") => props.lines = text.as_deref().and_then(|s| s.parse().ok()),
-                    Some("Template") => props.template = text,
-                    Some("DocSecurity") => {
-                        props.doc_security = text.as_deref().and_then(|s| s.parse().ok())
-                    }
-                    _ => {}
                 }
             }
             Ok(Event::Eof) => break,
@@ -909,6 +917,7 @@ fn parse_app_properties(xml: &[u8]) -> Result<AppProperties> {
                     .with_context("docProps/app.xml")
                     .at_position(reader.error_position()));
             }
+            Ok(event) if current_element.is_some() => text += &event_text(&event),
             _ => {}
         }
         buf.clear();
@@ -1199,6 +1208,19 @@ mod tests {
         assert_eq!(props.created, Some("2024-01-15T10:30:00Z".to_string()));
         assert_eq!(props.modified, Some("2024-01-16T14:45:00Z".to_string()));
         assert_eq!(props.content_status, Some("Draft".to_string()));
+    }
+
+    /// References and CDATA come as events of their own.
+    #[test]
+    fn properties_are_read_whole() {
+        let xml = b"<cp:coreProperties><dc:title>R&amp;D &#8212; <![CDATA[<2>]]> end</dc:title><dc:creator></dc:creator></cp:coreProperties>";
+        let props = parse_core_properties(xml).unwrap();
+        assert_eq!(props.title.as_deref(), Some("R&D \u{2014} <2> end"));
+        assert_eq!(props.creator, None);
+        let xml = b"<Properties><Company>A &amp; B</Company><Pages>12</Pages></Properties>";
+        let props = parse_app_properties(xml).unwrap();
+        assert_eq!(props.company.as_deref(), Some("A & B"));
+        assert_eq!(props.pages, Some(12));
     }
 
     #[test]

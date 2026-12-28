@@ -5909,7 +5909,7 @@ pub struct OnOffElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LongHexNumberElement {
     #[serde(rename = "@w:val")]
     pub value: STLongHexNumber,
@@ -5940,7 +5940,7 @@ pub struct CTCharset {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDecimalNumber {
     #[serde(rename = "@w:val")]
     pub value: STDecimalNumber,
@@ -5953,7 +5953,7 @@ pub struct CTDecimalNumber {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UnsignedDecimalNumberElement {
     #[serde(rename = "@w:val")]
     pub value: STUnsignedDecimalNumber,
@@ -5966,7 +5966,7 @@ pub struct UnsignedDecimalNumberElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDecimalNumberOrPrecent {
     #[serde(rename = "@w:val")]
     pub value: STDecimalNumberOrPercent,
@@ -5979,7 +5979,7 @@ pub struct CTDecimalNumberOrPrecent {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TwipsMeasureElement {
     #[serde(rename = "@w:val")]
     pub value: STTwipsMeasure,
@@ -5992,7 +5992,7 @@ pub struct TwipsMeasureElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SignedTwipsMeasureElement {
     #[serde(rename = "@w:val")]
     pub value: STSignedTwipsMeasure,
@@ -6005,7 +6005,7 @@ pub struct SignedTwipsMeasureElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PixelsMeasureElement {
     #[serde(rename = "@w:val")]
     pub value: STPixelsMeasure,
@@ -6018,7 +6018,7 @@ pub struct PixelsMeasureElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HpsMeasureElement {
     #[serde(rename = "@w:val")]
     pub value: STHpsMeasure,
@@ -6031,7 +6031,7 @@ pub struct HpsMeasureElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SignedHpsMeasureElement {
     #[serde(rename = "@w:val")]
     pub value: STSignedHpsMeasure,
@@ -6044,7 +6044,7 @@ pub struct SignedHpsMeasureElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MacroNameElement {
     #[serde(rename = "@w:val")]
     pub value: STMacroName,
@@ -6057,7 +6057,7 @@ pub struct MacroNameElement {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTString {
     #[serde(rename = "@w:val")]
     pub value: STString,
@@ -6097,7 +6097,7 @@ pub struct CTHighlight {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTColor {
     #[serde(rename = "@w:val")]
     pub value: STHexColor,
@@ -6122,7 +6122,7 @@ pub struct CTColor {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTLang {
     #[serde(rename = "@w:val")]
     pub value: Language,
@@ -6295,7 +6295,7 @@ pub struct CTVerticalAlignRun {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFitText {
     #[cfg(feature = "wml-styling")]
     #[serde(rename = "@w:val")]
@@ -6608,7 +6608,7 @@ pub struct CTView {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTZoom {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:val")]
@@ -6625,7 +6625,7 @@ pub struct CTZoom {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTWritingStyle {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:lang")]
@@ -6674,7 +6674,7 @@ pub struct CTProof {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocTypeElement {
     #[serde(rename = "@w:val")]
     pub value: STDocType,
@@ -6857,7 +6857,7 @@ pub struct CTMailMergeDocType {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MailMergeDataTypeElement {
     #[serde(rename = "@w:val")]
     pub value: STMailMergeDataType,
@@ -6927,7 +6927,7 @@ pub struct CTTrackChangesView {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTKinsoku {
     #[cfg(feature = "wml-styling")]
     #[serde(rename = "@w:lang")]
@@ -6970,7 +6970,7 @@ pub struct CTTextAlignment {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMarkup {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -6983,7 +6983,7 @@ pub struct CTMarkup {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTrackChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7002,7 +7002,7 @@ pub struct CTTrackChange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCellMergeTrackChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7028,7 +7028,7 @@ pub struct CTCellMergeTrackChange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTrackChangeRange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7050,7 +7050,7 @@ pub struct CTTrackChangeRange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMarkupRange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7067,7 +7067,7 @@ pub struct CTMarkupRange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBookmarkRange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7091,7 +7091,7 @@ pub struct CTBookmarkRange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Bookmark {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7118,7 +7118,7 @@ pub struct Bookmark {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMoveBookmark {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7148,7 +7148,7 @@ pub struct CTMoveBookmark {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Comment {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7179,7 +7179,7 @@ pub struct Comment {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTrackChangeNumbering {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7201,7 +7201,7 @@ pub struct CTTrackChangeNumbering {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTblPrExChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7227,7 +7227,7 @@ pub struct CTTblPrExChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTcPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7253,7 +7253,7 @@ pub struct CTTcPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTrPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7279,7 +7279,7 @@ pub struct CTTrPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTblGridChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7300,7 +7300,7 @@ pub struct CTTblGridChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTblPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7326,7 +7326,7 @@ pub struct CTTblPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSectPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7353,7 +7353,7 @@ pub struct CTSectPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7379,7 +7379,7 @@ pub struct CTPPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTRPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7405,7 +7405,7 @@ pub struct CTRPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTParaRPrChange {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -7431,7 +7431,7 @@ pub struct CTParaRPrChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTRunTrackChange {
     #[cfg(feature = "wml-track-changes")]
     #[serde(rename = "@w:id")]
@@ -8022,7 +8022,7 @@ pub struct CTBackground {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTRel {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -8096,7 +8096,7 @@ pub struct CTPicture {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTObjectEmbed {
     #[cfg(feature = "wml-drawings")]
     #[serde(rename = "@w:drawAspect")]
@@ -8172,7 +8172,7 @@ pub struct CTDrawing {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSimpleField {
     #[serde(rename = "@w:instr")]
     pub instr: STString,
@@ -8523,7 +8523,7 @@ pub struct PageSize {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PageMargins {
     #[cfg(feature = "wml-layout")]
     #[serde(rename = "@w:top")]
@@ -9267,7 +9267,7 @@ pub struct CTProofErr {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPerm {
     #[serde(rename = "@w:id")]
     pub id: STString,
@@ -9284,7 +9284,7 @@ pub struct CTPerm {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPermStart {
     #[serde(rename = "@w:id")]
     pub id: STString,
@@ -9845,7 +9845,7 @@ pub struct EGRPr {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMathCtrlIns {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -9876,7 +9876,7 @@ pub struct CTMathCtrlIns {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMathCtrlDel {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -10616,7 +10616,7 @@ pub struct CTSdtText {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDataBinding {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:prefixMappings")]
@@ -10923,7 +10923,7 @@ pub struct CTSdtRow {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAttr {
     #[serde(rename = "@w:uri")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10941,7 +10941,7 @@ pub struct CTAttr {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomXmlRun {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:uri")]
@@ -10971,7 +10971,7 @@ pub struct CTCustomXmlRun {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSmartTagRun {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:uri")]
@@ -11001,7 +11001,7 @@ pub struct CTSmartTagRun {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomXmlBlock {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:uri")]
@@ -11048,7 +11048,7 @@ pub struct CTCustomXmlPr {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomXmlRow {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:uri")]
@@ -11078,7 +11078,7 @@ pub struct CTCustomXmlRow {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomXmlCell {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:uri")]
@@ -12208,7 +12208,7 @@ pub struct CTTblPrEx {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Table {
     #[serde(skip)]
     #[serde(default)]
@@ -12322,7 +12322,7 @@ pub struct CTNumRestart {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FootnoteEndnoteRef {
     #[cfg(feature = "wml-comments")]
     #[serde(rename = "@w:customMarkFollows")]
@@ -12339,7 +12339,7 @@ pub struct FootnoteEndnoteRef {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFtnEdnSepRef {
     #[serde(rename = "@w:id")]
     pub id: STDecimalNumber,
@@ -12352,7 +12352,7 @@ pub struct CTFtnEdnSepRef {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FootnoteEndnote {
     #[cfg(feature = "wml-comments")]
     #[serde(rename = "@w:type")]
@@ -12488,7 +12488,7 @@ pub struct CTEdnDocProps {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTRecipientData {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "active")]
@@ -12507,7 +12507,7 @@ pub struct CTRecipientData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBase64Binary {
     #[serde(rename = "@w:val")]
     pub value: Vec<u8>,
@@ -12999,7 +12999,7 @@ pub struct CTCompatSetting {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDocVar {
     #[serde(rename = "@w:name")]
     pub name: STString,
@@ -13174,7 +13174,7 @@ pub struct CTColorSchemeMapping {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTReadingModeInkLockDown {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:actualPg")]
@@ -13961,7 +13961,7 @@ pub struct CTFrameset {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTNumPicBullet {
     #[serde(rename = "@w:numPicBulletId")]
     pub num_pic_bullet_id: STDecimalNumber,
@@ -14041,7 +14041,7 @@ pub struct CTLvlLegacy {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Level {
     #[serde(rename = "@w:ilvl")]
     pub ilvl: STDecimalNumber,
@@ -14128,7 +14128,7 @@ pub struct CTMultiLevelType {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AbstractNumbering {
     #[serde(rename = "@w:abstractNumId")]
     pub abstract_num_id: STDecimalNumber,
@@ -14173,7 +14173,7 @@ pub struct AbstractNumbering {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTNumLvl {
     #[serde(rename = "@w:ilvl")]
     pub ilvl: STDecimalNumber,
@@ -14199,7 +14199,7 @@ pub struct CTNumLvl {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NumberingInstance {
     #[serde(rename = "@w:numId")]
     pub num_id: STDecimalNumber,
@@ -14397,7 +14397,7 @@ pub struct Style {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LatentStyleException {
     #[serde(rename = "@w:name")]
     pub name: STString,
@@ -14492,7 +14492,7 @@ pub struct Styles {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PanoseElement {
     #[serde(rename = "@w:val")]
     pub value: Panose,
@@ -14531,7 +14531,7 @@ pub struct CTPitch {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFontSig {
     #[cfg(feature = "wml-styling")]
     #[serde(rename = "@w:usb0")]
@@ -14560,7 +14560,7 @@ pub struct CTFontSig {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFontRel {
     #[cfg(feature = "wml-styling")]
     #[serde(rename = "@r:id")]
@@ -14582,7 +14582,7 @@ pub struct CTFontRel {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Font {
     #[serde(rename = "@w:name")]
     pub name: STString,
@@ -14681,7 +14681,7 @@ pub struct CTDivBdr {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDiv {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:id")]
@@ -14960,7 +14960,7 @@ pub struct CTDocPartCategory {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDocPartName {
     #[serde(rename = "@w:val")]
     pub value: STString,
@@ -14977,7 +14977,7 @@ pub struct CTDocPartName {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDocPartPr {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "name")]
@@ -15053,7 +15053,7 @@ pub type WNumbering = Box<Numbering>;
 
 pub type WStyles = Box<Styles>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCaption {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:name")]
@@ -15091,7 +15091,7 @@ pub struct CTCaption {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTAutoCaption {
     #[cfg(feature = "wml-settings")]
     #[serde(rename = "@w:name")]

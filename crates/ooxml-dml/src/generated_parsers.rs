@@ -11,6 +11,7 @@ use super::generated::*;
 pub use ooxml_xml::{FromXml, ParseError};
 #[cfg(feature = "extra-children")]
 use ooxml_xml::{PositionedNode, RawXmlElement, RawXmlNode};
+use ooxml_xml::{attribute_text, kept, resolve_reference};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use std::io::BufRead;
@@ -48,8 +49,8 @@ fn read_text_content<R: BufRead>(reader: &mut Reader<R>) -> Result<String, Parse
             Event::CData(e) => text.push_str(&e.decode().unwrap_or_default()),
             Event::GeneralRef(e) => {
                 let name = e.decode().unwrap_or_default();
-                if let Some(s) = quick_xml::escape::resolve_xml_entity(&name) {
-                    text.push_str(s);
+                if let Some(c) = resolve_reference(&name) {
+                    text.push(c);
                 }
             }
             Event::End(_) => break,
@@ -103,7 +104,7 @@ impl FromXml for CTAudioFile {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-media")]
                 b"link" => {
@@ -191,7 +192,7 @@ impl FromXml for CTAudioFile {
 
         Ok(Self {
             #[cfg(feature = "dml-media")]
-            link: f_link.ok_or_else(|| ParseError::MissingAttribute("link".to_string()))?,
+            link: f_link.unwrap_or_default(),
             #[cfg(feature = "dml-media")]
             content_type: f_content_type,
             ext_lst: f_ext_lst,
@@ -223,7 +224,7 @@ impl FromXml for CTVideoFile {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-media")]
                 b"link" => {
@@ -311,7 +312,7 @@ impl FromXml for CTVideoFile {
 
         Ok(Self {
             #[cfg(feature = "dml-media")]
-            link: f_link.ok_or_else(|| ParseError::MissingAttribute("link".to_string()))?,
+            link: f_link.unwrap_or_default(),
             #[cfg(feature = "dml-media")]
             content_type: f_content_type,
             ext_lst: f_ext_lst,
@@ -340,7 +341,7 @@ impl FromXml for CTQuickTimeFile {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"link" => {
                     f_link = Some(val.into_owned());
@@ -422,7 +423,7 @@ impl FromXml for CTQuickTimeFile {
         }
 
         Ok(Self {
-            link: f_link.ok_or_else(|| ParseError::MissingAttribute("link".to_string()))?,
+            link: f_link.unwrap_or_default(),
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -445,7 +446,7 @@ impl FromXml for CTAudioCDTime {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"track" => {
                     f_track = val.parse().ok();
@@ -483,7 +484,7 @@ impl FromXml for CTAudioCDTime {
         }
 
         Ok(Self {
-            track: f_track.ok_or_else(|| ParseError::MissingAttribute("track".to_string()))?,
+            track: f_track.ok_or(ParseError::MissingAttribute("track"))?,
             time: f_time,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -513,17 +514,25 @@ impl FromXml for CTAudioCD {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"st" => {
-                                f_st = Some(Box::new(CTAudioCDTime::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAudioCDTime::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_st = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"end" => {
-                                f_end = Some(Box::new(CTAudioCDTime::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAudioCDTime::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_end = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -555,17 +564,25 @@ impl FromXml for CTAudioCD {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"st" => {
-                                f_st = Some(Box::new(CTAudioCDTime::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAudioCDTime::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_st = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"end" => {
-                                f_end = Some(Box::new(CTAudioCDTime::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAudioCDTime::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_end = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -600,8 +617,8 @@ impl FromXml for CTAudioCD {
         }
 
         Ok(Self {
-            st: f_st.ok_or_else(|| ParseError::MissingAttribute("st".to_string()))?,
-            end: f_end.ok_or_else(|| ParseError::MissingAttribute("end".to_string()))?,
+            st: f_st.unwrap_or_default(),
+            end: f_end.unwrap_or_default(),
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
             extra_children,
@@ -687,7 +704,7 @@ impl FromXml for ColorScheme {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"name" => {
@@ -965,38 +982,31 @@ impl FromXml for ColorScheme {
 
         Ok(Self {
             #[cfg(feature = "dml-themes")]
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            name: f_name.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            dk1: f_dk1.ok_or_else(|| ParseError::MissingAttribute("dk1".to_string()))?,
+            dk1: f_dk1.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            lt1: f_lt1.ok_or_else(|| ParseError::MissingAttribute("lt1".to_string()))?,
+            lt1: f_lt1.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            dk2: f_dk2.ok_or_else(|| ParseError::MissingAttribute("dk2".to_string()))?,
+            dk2: f_dk2.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            lt2: f_lt2.ok_or_else(|| ParseError::MissingAttribute("lt2".to_string()))?,
+            lt2: f_lt2.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent1: f_accent1
-                .ok_or_else(|| ParseError::MissingAttribute("accent1".to_string()))?,
+            accent1: f_accent1.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent2: f_accent2
-                .ok_or_else(|| ParseError::MissingAttribute("accent2".to_string()))?,
+            accent2: f_accent2.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent3: f_accent3
-                .ok_or_else(|| ParseError::MissingAttribute("accent3".to_string()))?,
+            accent3: f_accent3.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent4: f_accent4
-                .ok_or_else(|| ParseError::MissingAttribute("accent4".to_string()))?,
+            accent4: f_accent4.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent5: f_accent5
-                .ok_or_else(|| ParseError::MissingAttribute("accent5".to_string()))?,
+            accent5: f_accent5.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            accent6: f_accent6
-                .ok_or_else(|| ParseError::MissingAttribute("accent6".to_string()))?,
+            accent6: f_accent6.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            hlink: f_hlink.ok_or_else(|| ParseError::MissingAttribute("hlink".to_string()))?,
+            hlink: f_hlink.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            fol_hlink: f_fol_hlink
-                .ok_or_else(|| ParseError::MissingAttribute("folHlink".to_string()))?,
+            fol_hlink: f_fol_hlink.unwrap_or_default(),
             #[cfg(feature = "dml-extensions")]
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
@@ -1024,7 +1034,7 @@ impl FromXml for CTCustomColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"name" => {
                     f_name = Some(val.into_owned());
@@ -1048,11 +1058,14 @@ impl FromXml for CTCustomColor {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -1076,11 +1089,14 @@ impl FromXml for CTCustomColor {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -1129,7 +1145,7 @@ impl FromXml for CTSupplementalFont {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"script" => {
                     f_script = Some(val.into_owned());
@@ -1167,9 +1183,8 @@ impl FromXml for CTSupplementalFont {
         }
 
         Ok(Self {
-            script: f_script.ok_or_else(|| ParseError::MissingAttribute("script".to_string()))?,
-            typeface: f_typeface
-                .ok_or_else(|| ParseError::MissingAttribute("typeface".to_string()))?,
+            script: f_script.ok_or(ParseError::MissingAttribute("script"))?,
+            typeface: f_typeface.ok_or(ParseError::MissingAttribute("typeface"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -1282,31 +1297,41 @@ impl FromXml for CTFontCollection {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"latin" => {
-                                f_latin = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_latin = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ea" => {
-                                f_ea = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_ea = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"cs" => {
-                                f_cs = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_cs = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"font" => {
-                                f_font.push(CTSupplementalFont::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSupplementalFont::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_font.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -1338,31 +1363,41 @@ impl FromXml for CTFontCollection {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"latin" => {
-                                f_latin = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_latin = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ea" => {
-                                f_ea = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_ea = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"cs" => {
-                                f_cs = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_cs = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"font" => {
-                                f_font.push(CTSupplementalFont::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSupplementalFont::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_font.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -1397,9 +1432,9 @@ impl FromXml for CTFontCollection {
         }
 
         Ok(Self {
-            latin: f_latin.ok_or_else(|| ParseError::MissingAttribute("latin".to_string()))?,
-            ea: f_ea.ok_or_else(|| ParseError::MissingAttribute("ea".to_string()))?,
-            cs: f_cs.ok_or_else(|| ParseError::MissingAttribute("cs".to_string()))?,
+            latin: f_latin.unwrap_or_default(),
+            ea: f_ea.unwrap_or_default(),
+            cs: f_cs.unwrap_or_default(),
             font: f_font,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -1439,10 +1474,12 @@ impl FromXml for CTEffectStyleItem {
                                 }
                             }
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sp3d" => {
@@ -1480,10 +1517,12 @@ impl FromXml for CTEffectStyleItem {
                                 }
                             }
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sp3d" => {
@@ -1548,7 +1587,7 @@ impl FromXml for FontScheme {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"name" => {
@@ -1670,13 +1709,11 @@ impl FromXml for FontScheme {
 
         Ok(Self {
             #[cfg(feature = "dml-themes")]
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            name: f_name.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            major_font: f_major_font
-                .ok_or_else(|| ParseError::MissingAttribute("majorFont".to_string()))?,
+            major_font: f_major_font.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            minor_font: f_minor_font
-                .ok_or_else(|| ParseError::MissingAttribute("minorFont".to_string()))?,
+            minor_font: f_minor_font.unwrap_or_default(),
             #[cfg(feature = "dml-extensions")]
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
@@ -2049,7 +2086,7 @@ impl FromXml for CTStyleMatrix {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"name" => {
@@ -2191,17 +2228,13 @@ impl FromXml for CTStyleMatrix {
             #[cfg(feature = "dml-themes")]
             name: f_name,
             #[cfg(feature = "dml-themes")]
-            fill_style_lst: f_fill_style_lst
-                .ok_or_else(|| ParseError::MissingAttribute("fillStyleLst".to_string()))?,
+            fill_style_lst: f_fill_style_lst.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            ln_style_lst: f_ln_style_lst
-                .ok_or_else(|| ParseError::MissingAttribute("lnStyleLst".to_string()))?,
+            ln_style_lst: f_ln_style_lst.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            effect_style_lst: f_effect_style_lst
-                .ok_or_else(|| ParseError::MissingAttribute("effectStyleLst".to_string()))?,
+            effect_style_lst: f_effect_style_lst.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            bg_fill_style_lst: f_bg_fill_style_lst
-                .ok_or_else(|| ParseError::MissingAttribute("bgFillStyleLst".to_string()))?,
+            bg_fill_style_lst: f_bg_fill_style_lst.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -2353,14 +2386,11 @@ impl FromXml for CTBaseStyles {
 
         Ok(Self {
             #[cfg(feature = "dml-colors")]
-            clr_scheme: f_clr_scheme
-                .ok_or_else(|| ParseError::MissingAttribute("clrScheme".to_string()))?,
+            clr_scheme: f_clr_scheme.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            font_scheme: f_font_scheme
-                .ok_or_else(|| ParseError::MissingAttribute("fontScheme".to_string()))?,
+            font_scheme: f_font_scheme.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
-            fmt_scheme: f_fmt_scheme
-                .ok_or_else(|| ParseError::MissingAttribute("fmtScheme".to_string()))?,
+            fmt_scheme: f_fmt_scheme.unwrap_or_default(),
             #[cfg(feature = "dml-extensions")]
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -2381,7 +2411,7 @@ impl FromXml for CTOfficeArtExtension {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"uri" => {
                     f_uri = Some(val.into_owned());
@@ -2416,7 +2446,7 @@ impl FromXml for CTOfficeArtExtension {
         }
 
         Ok(Self {
-            uri: f_uri.ok_or_else(|| ParseError::MissingAttribute("uri".to_string()))?,
+            uri: f_uri.ok_or(ParseError::MissingAttribute("uri"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2435,7 +2465,7 @@ impl FromXml for CTAngle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -2470,7 +2500,7 @@ impl FromXml for CTAngle {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2489,7 +2519,7 @@ impl FromXml for CTPositiveFixedAngle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -2524,7 +2554,7 @@ impl FromXml for CTPositiveFixedAngle {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2543,7 +2573,7 @@ impl FromXml for CTPercentage {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -2578,7 +2608,7 @@ impl FromXml for CTPercentage {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2597,7 +2627,7 @@ impl FromXml for PositivePercentageElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -2632,7 +2662,7 @@ impl FromXml for PositivePercentageElement {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2651,7 +2681,7 @@ impl FromXml for FixedPercentageElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -2686,7 +2716,7 @@ impl FromXml for FixedPercentageElement {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2705,7 +2735,7 @@ impl FromXml for PositiveFixedPercentageElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -2740,7 +2770,7 @@ impl FromXml for PositiveFixedPercentageElement {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2760,7 +2790,7 @@ impl FromXml for CTRatio {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"n" => {
                     f_n = val.parse().ok();
@@ -2798,8 +2828,8 @@ impl FromXml for CTRatio {
         }
 
         Ok(Self {
-            n: f_n.ok_or_else(|| ParseError::MissingAttribute("n".to_string()))?,
-            d: f_d.ok_or_else(|| ParseError::MissingAttribute("d".to_string()))?,
+            n: f_n.ok_or(ParseError::MissingAttribute("n"))?,
+            d: f_d.ok_or(ParseError::MissingAttribute("d"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2819,7 +2849,7 @@ impl FromXml for Point2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"x" => {
                     f_x = Some(val.into_owned());
@@ -2857,8 +2887,8 @@ impl FromXml for Point2D {
         }
 
         Ok(Self {
-            x: f_x.ok_or_else(|| ParseError::MissingAttribute("x".to_string()))?,
-            y: f_y.ok_or_else(|| ParseError::MissingAttribute("y".to_string()))?,
+            x: f_x.ok_or(ParseError::MissingAttribute("x"))?,
+            y: f_y.ok_or(ParseError::MissingAttribute("y"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -2878,7 +2908,7 @@ impl FromXml for PositiveSize2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"cx" => {
                     f_cx = val.parse().ok();
@@ -2916,8 +2946,8 @@ impl FromXml for PositiveSize2D {
         }
 
         Ok(Self {
-            cx: f_cx.ok_or_else(|| ParseError::MissingAttribute("cx".to_string()))?,
-            cy: f_cy.ok_or_else(|| ParseError::MissingAttribute("cy".to_string()))?,
+            cx: f_cx.ok_or(ParseError::MissingAttribute("cx"))?,
+            cy: f_cy.ok_or(ParseError::MissingAttribute("cy"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -3210,7 +3240,7 @@ impl FromXml for CTScRgbColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"r" => {
                     f_relationship_id = Some(val.into_owned());
@@ -3244,11 +3274,14 @@ impl FromXml for CTScRgbColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3276,11 +3309,14 @@ impl FromXml for CTScRgbColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3306,10 +3342,9 @@ impl FromXml for CTScRgbColor {
         }
 
         Ok(Self {
-            relationship_id: f_relationship_id
-                .ok_or_else(|| ParseError::MissingAttribute("r".to_string()))?,
-            g: f_g.ok_or_else(|| ParseError::MissingAttribute("g".to_string()))?,
-            b: f_b.ok_or_else(|| ParseError::MissingAttribute("b".to_string()))?,
+            relationship_id: f_relationship_id.unwrap_or_default(),
+            g: f_g.unwrap_or_default(),
+            b: f_b.unwrap_or_default(),
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -3337,7 +3372,7 @@ impl FromXml for SrgbColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-colors")]
                 b"val" => {
@@ -3366,11 +3401,14 @@ impl FromXml for SrgbColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3398,11 +3436,14 @@ impl FromXml for SrgbColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3429,7 +3470,7 @@ impl FromXml for SrgbColor {
 
         Ok(Self {
             #[cfg(feature = "dml-colors")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -3461,7 +3502,7 @@ impl FromXml for HslColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-colors")]
                 b"hue" => {
@@ -3498,11 +3539,14 @@ impl FromXml for HslColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3530,11 +3574,14 @@ impl FromXml for HslColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3561,11 +3608,11 @@ impl FromXml for HslColor {
 
         Ok(Self {
             #[cfg(feature = "dml-colors")]
-            hue: f_hue.ok_or_else(|| ParseError::MissingAttribute("hue".to_string()))?,
+            hue: f_hue.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            sat: f_sat.ok_or_else(|| ParseError::MissingAttribute("sat".to_string()))?,
+            sat: f_sat.unwrap_or_default(),
             #[cfg(feature = "dml-colors")]
-            lum: f_lum.ok_or_else(|| ParseError::MissingAttribute("lum".to_string()))?,
+            lum: f_lum.unwrap_or_default(),
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -3593,7 +3640,7 @@ impl FromXml for SystemColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -3624,11 +3671,14 @@ impl FromXml for SystemColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3656,11 +3706,14 @@ impl FromXml for SystemColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3686,7 +3739,7 @@ impl FromXml for SystemColor {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             last_clr: f_last_clr,
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
@@ -3715,7 +3768,7 @@ impl FromXml for SchemeColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-colors")]
                 b"val" => {
@@ -3744,11 +3797,14 @@ impl FromXml for SchemeColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3776,11 +3832,14 @@ impl FromXml for SchemeColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3807,7 +3866,7 @@ impl FromXml for SchemeColor {
 
         Ok(Self {
             #[cfg(feature = "dml-colors")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -3834,7 +3893,7 @@ impl FromXml for PresetColor {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -3862,11 +3921,14 @@ impl FromXml for PresetColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3894,11 +3956,14 @@ impl FromXml for PresetColor {
                             | b"red" | b"redOff" | b"redMod" | b"green" | b"greenOff"
                             | b"greenMod" | b"blue" | b"blueOff" | b"blueMod" | b"gamma"
                             | b"invGamma" => {
-                                f_color_transform
-                                    .push(EGColorTransform::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorTransform::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_transform.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3924,7 +3989,7 @@ impl FromXml for PresetColor {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             color_transform: f_color_transform,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -3954,10 +4019,14 @@ impl FromXml for EGOfficeArtExtensionList {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"ext" => {
-                                f_extents.push(CTOfficeArtExtension::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTOfficeArtExtension::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_extents.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -3980,10 +4049,14 @@ impl FromXml for EGOfficeArtExtensionList {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"ext" => {
-                                f_extents.push(CTOfficeArtExtension::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTOfficeArtExtension::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_extents.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4036,10 +4109,14 @@ impl FromXml for CTOfficeArtExtensionList {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"ext" => {
-                                f_extents.push(CTOfficeArtExtension::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTOfficeArtExtension::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_extents.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4062,10 +4139,14 @@ impl FromXml for CTOfficeArtExtensionList {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"ext" => {
-                                f_extents.push(CTOfficeArtExtension::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTOfficeArtExtension::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_extents.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4119,17 +4200,21 @@ impl FromXml for CTScale2D {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"sx" => {
-                                f_sx = Some(Box::new(CTRatio::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTRatio::from_xml(reader, &e, false))? {
+                                    f_sx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sy" => {
-                                f_sy = Some(Box::new(CTRatio::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTRatio::from_xml(reader, &e, false))? {
+                                    f_sy = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4152,17 +4237,21 @@ impl FromXml for CTScale2D {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"sx" => {
-                                f_sx = Some(Box::new(CTRatio::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTRatio::from_xml(reader, &e, true))? {
+                                    f_sx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sy" => {
-                                f_sy = Some(Box::new(CTRatio::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTRatio::from_xml(reader, &e, true))? {
+                                    f_sy = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4188,8 +4277,8 @@ impl FromXml for CTScale2D {
         }
 
         Ok(Self {
-            sx: f_sx.ok_or_else(|| ParseError::MissingAttribute("sx".to_string()))?,
-            sy: f_sy.ok_or_else(|| ParseError::MissingAttribute("sy".to_string()))?,
+            sx: f_sx.unwrap_or_default(),
+            sy: f_sy.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -4216,7 +4305,7 @@ impl FromXml for Transform2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"rot" => {
                     f_rot = val.parse().ok();
@@ -4245,18 +4334,23 @@ impl FromXml for Transform2D {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"off" => {
-                                f_offset = Some(Box::new(Point2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, false))? {
+                                    f_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ext" => {
-                                f_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4279,18 +4373,23 @@ impl FromXml for Transform2D {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"off" => {
-                                f_offset = Some(Box::new(Point2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, true))? {
+                                    f_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ext" => {
-                                f_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4351,7 +4450,7 @@ impl FromXml for CTGroupTransform2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"rot" => {
                     f_rot = val.parse().ok();
@@ -4380,34 +4479,43 @@ impl FromXml for CTGroupTransform2D {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"off" => {
-                                f_offset = Some(Box::new(Point2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, false))? {
+                                    f_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ext" => {
-                                f_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"chOff" => {
-                                f_child_offset =
-                                    Some(Box::new(Point2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, false))? {
+                                    f_child_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"chExt" => {
-                                f_child_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_child_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4430,34 +4538,43 @@ impl FromXml for CTGroupTransform2D {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"off" => {
-                                f_offset = Some(Box::new(Point2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, true))? {
+                                    f_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"ext" => {
-                                f_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"chOff" => {
-                                f_child_offset =
-                                    Some(Box::new(Point2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(Point2D::from_xml(reader, &e, true))? {
+                                    f_child_offset = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"chExt" => {
-                                f_child_extents =
-                                    Some(Box::new(PositiveSize2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PositiveSize2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_child_extents = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4512,7 +4629,7 @@ impl FromXml for CTPoint3D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"x" => {
                     f_x = Some(val.into_owned());
@@ -4553,9 +4670,9 @@ impl FromXml for CTPoint3D {
         }
 
         Ok(Self {
-            x: f_x.ok_or_else(|| ParseError::MissingAttribute("x".to_string()))?,
-            y: f_y.ok_or_else(|| ParseError::MissingAttribute("y".to_string()))?,
-            z: f_z.ok_or_else(|| ParseError::MissingAttribute("z".to_string()))?,
+            x: f_x.ok_or(ParseError::MissingAttribute("x"))?,
+            y: f_y.ok_or(ParseError::MissingAttribute("y"))?,
+            z: f_z.ok_or(ParseError::MissingAttribute("z"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -4576,7 +4693,7 @@ impl FromXml for CTVector3D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"dx" => {
                     f_dx = Some(val.into_owned());
@@ -4617,9 +4734,9 @@ impl FromXml for CTVector3D {
         }
 
         Ok(Self {
-            dx: f_dx.ok_or_else(|| ParseError::MissingAttribute("dx".to_string()))?,
-            dy: f_dy.ok_or_else(|| ParseError::MissingAttribute("dy".to_string()))?,
-            dz: f_dz.ok_or_else(|| ParseError::MissingAttribute("dz".to_string()))?,
+            dx: f_dx.ok_or(ParseError::MissingAttribute("dx"))?,
+            dy: f_dy.ok_or(ParseError::MissingAttribute("dy"))?,
+            dz: f_dz.ok_or(ParseError::MissingAttribute("dz"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -4640,7 +4757,7 @@ impl FromXml for CTSphereCoords {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"lat" => {
                     f_lat = val.parse().ok();
@@ -4681,9 +4798,9 @@ impl FromXml for CTSphereCoords {
         }
 
         Ok(Self {
-            lat: f_lat.ok_or_else(|| ParseError::MissingAttribute("lat".to_string()))?,
-            lon: f_lon.ok_or_else(|| ParseError::MissingAttribute("lon".to_string()))?,
-            rev: f_rev.ok_or_else(|| ParseError::MissingAttribute("rev".to_string()))?,
+            lat: f_lat.ok_or(ParseError::MissingAttribute("lat"))?,
+            lon: f_lon.ok_or(ParseError::MissingAttribute("lon"))?,
+            rev: f_rev.ok_or(ParseError::MissingAttribute("rev"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -4705,7 +4822,7 @@ impl FromXml for CTRelativeRect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"l" => {
                     f_l = Some(val.into_owned());
@@ -4819,11 +4936,14 @@ impl FromXml for CTColor {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4847,11 +4967,14 @@ impl FromXml for CTColor {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4905,10 +5028,14 @@ impl FromXml for CTColorMRU {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4932,10 +5059,14 @@ impl FromXml for CTColorMRU {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -4981,7 +5112,7 @@ impl FromXml for AAGBlob {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"embed" => {
                     f_embed = Some(val.into_owned());
@@ -5040,7 +5171,7 @@ impl FromXml for CTEmbeddedWAVAudioFile {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"embed" => {
                     f_embed = Some(val.into_owned());
@@ -5078,7 +5209,7 @@ impl FromXml for CTEmbeddedWAVAudioFile {
         }
 
         Ok(Self {
-            embed: f_embed.ok_or_else(|| ParseError::MissingAttribute("embed".to_string()))?,
+            embed: f_embed.ok_or(ParseError::MissingAttribute("embed"))?,
             name: f_name,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -5121,7 +5252,7 @@ impl FromXml for CTHyperlink {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-text")]
                 b"id" => {
@@ -5174,12 +5305,14 @@ impl FromXml for CTHyperlink {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-text")]
                             b"snd" => {
-                                f_snd = Some(Box::new(CTEmbeddedWAVAudioFile::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTEmbeddedWAVAudioFile::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_snd = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -5213,12 +5346,14 @@ impl FromXml for CTHyperlink {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-text")]
                             b"snd" => {
-                                f_snd = Some(Box::new(CTEmbeddedWAVAudioFile::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTEmbeddedWAVAudioFile::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_snd = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -5303,7 +5438,7 @@ impl FromXml for AAGLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -5407,7 +5542,7 @@ impl FromXml for CTConnectorLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -5562,7 +5697,7 @@ impl FromXml for CTShapeLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -5721,7 +5856,7 @@ impl FromXml for CTPictureLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -5876,7 +6011,7 @@ impl FromXml for CTGroupLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -6014,7 +6149,7 @@ impl FromXml for CTGraphicalObjectFrameLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -6152,7 +6287,7 @@ impl FromXml for CTContentPartLocking {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"noGrp" => {
                     f_no_grp = Some(val == "true" || val == "1");
@@ -6306,7 +6441,7 @@ impl FromXml for CTNonVisualDrawingProps {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"id" => {
                     f_id = val.parse().ok();
@@ -6438,8 +6573,8 @@ impl FromXml for CTNonVisualDrawingProps {
         }
 
         Ok(Self {
-            id: f_id.ok_or_else(|| ParseError::MissingAttribute("id".to_string()))?,
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            id: f_id.unwrap_or_default(),
+            name: f_name.unwrap_or_default(),
             descr: f_descr,
             hidden: f_hidden,
             title: f_title,
@@ -6475,7 +6610,7 @@ impl FromXml for CTNonVisualDrawingShapeProps {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"txBox" => {
                     f_tx_box = Some(val == "true" || val == "1");
@@ -6622,20 +6757,26 @@ impl FromXml for CTNonVisualConnectorProperties {
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"stCxn" => {
-                                f_st_cxn =
-                                    Some(Box::new(CTConnection::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTConnection::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_st_cxn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"endCxn" => {
-                                f_end_cxn =
-                                    Some(Box::new(CTConnection::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTConnection::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_end_cxn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -6678,20 +6819,24 @@ impl FromXml for CTNonVisualConnectorProperties {
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"stCxn" => {
-                                f_st_cxn =
-                                    Some(Box::new(CTConnection::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTConnection::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_st_cxn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"endCxn" => {
-                                f_end_cxn =
-                                    Some(Box::new(CTConnection::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTConnection::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_end_cxn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -6762,7 +6907,7 @@ impl FromXml for CTNonVisualPictureProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-shapes")]
                 b"preferRelativeResize" => {
@@ -7123,7 +7268,7 @@ impl FromXml for CTNonVisualContentPartProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"isComment" => {
                     f_is_comment = Some(val == "true" || val == "1");
@@ -7246,7 +7391,7 @@ impl FromXml for CTGraphicalObjectData {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"uri" => {
                     f_uri = Some(val.into_owned());
@@ -7281,7 +7426,7 @@ impl FromXml for CTGraphicalObjectData {
         }
 
         Ok(Self {
-            uri: f_uri.ok_or_else(|| ParseError::MissingAttribute("uri".to_string()))?,
+            uri: f_uri.ok_or(ParseError::MissingAttribute("uri"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -7301,7 +7446,7 @@ impl FromXml for CTAnimationDgmElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"id" => {
                     f_id = Some(val.into_owned());
@@ -7361,7 +7506,7 @@ impl FromXml for CTAnimationChartElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"seriesIdx" => {
                     f_series_idx = val.parse().ok();
@@ -7404,8 +7549,7 @@ impl FromXml for CTAnimationChartElement {
         Ok(Self {
             series_idx: f_series_idx,
             category_idx: f_category_idx,
-            bld_step: f_bld_step
-                .ok_or_else(|| ParseError::MissingAttribute("bldStep".to_string()))?,
+            bld_step: f_bld_step.ok_or(ParseError::MissingAttribute("bldStep"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -7442,12 +7586,14 @@ impl FromXml for CTAnimationElementChoice {
                                 }
                             }
                             b"chart" => {
-                                f_chart = Some(Box::new(CTAnimationChartElement::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAnimationChartElement::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_chart = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -7479,12 +7625,14 @@ impl FromXml for CTAnimationElementChoice {
                                 }
                             }
                             b"chart" => {
-                                f_chart = Some(Box::new(CTAnimationChartElement::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAnimationChartElement::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_chart = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -7531,7 +7679,7 @@ impl FromXml for CTAnimationDgmBuildProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"bld" => {
                     f_bld = Some(val.into_owned());
@@ -7590,7 +7738,7 @@ impl FromXml for CTAnimationChartBuildProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"bld" => {
                     f_bld = Some(val.into_owned());
@@ -8108,7 +8256,7 @@ impl FromXml for CTGvmlTextShape {
         }
 
         Ok(Self {
-            tx_body: f_tx_body.ok_or_else(|| ParseError::MissingAttribute("txBody".to_string()))?,
+            tx_body: f_tx_body.unwrap_or_default(),
             use_sp_rect: f_use_sp_rect,
             transform: f_transform,
             ext_lst: f_ext_lst,
@@ -8217,10 +8365,9 @@ impl FromXml for CTGvmlShapeNonVisual {
         }
 
         Ok(Self {
-            common_non_visual_properties: f_common_non_visual_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPr".to_string()))?,
+            common_non_visual_properties: f_common_non_visual_properties.unwrap_or_default(),
             common_non_visual_shape_properties: f_common_non_visual_shape_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvSpPr".to_string()))?,
+                .unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -8276,10 +8423,13 @@ impl FromXml for CTGvmlShape {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8336,10 +8486,12 @@ impl FromXml for CTGvmlShape {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8374,9 +8526,8 @@ impl FromXml for CTGvmlShape {
         }
 
         Ok(Self {
-            nv_sp_pr: f_nv_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("nvSpPr".to_string()))?,
-            sp_pr: f_sp_pr.ok_or_else(|| ParseError::MissingAttribute("spPr".to_string()))?,
+            nv_sp_pr: f_nv_sp_pr.unwrap_or_default(),
+            sp_pr: f_sp_pr.unwrap_or_default(),
             tx_sp: f_tx_sp,
             style: f_style,
             ext_lst: f_ext_lst,
@@ -8484,10 +8635,8 @@ impl FromXml for CTGvmlConnectorNonVisual {
         }
 
         Ok(Self {
-            common_non_visual_properties: f_common_non_visual_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPr".to_string()))?,
-            c_nv_cxn_sp_pr: f_c_nv_cxn_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("cNvCxnSpPr".to_string()))?,
+            common_non_visual_properties: f_common_non_visual_properties.unwrap_or_default(),
+            c_nv_cxn_sp_pr: f_c_nv_cxn_sp_pr.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -8534,10 +8683,13 @@ impl FromXml for CTGvmlConnector {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8586,10 +8738,12 @@ impl FromXml for CTGvmlConnector {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8624,9 +8778,8 @@ impl FromXml for CTGvmlConnector {
         }
 
         Ok(Self {
-            nv_cxn_sp_pr: f_nv_cxn_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("nvCxnSpPr".to_string()))?,
-            sp_pr: f_sp_pr.ok_or_else(|| ParseError::MissingAttribute("spPr".to_string()))?,
+            nv_cxn_sp_pr: f_nv_cxn_sp_pr.unwrap_or_default(),
+            sp_pr: f_sp_pr.unwrap_or_default(),
             style: f_style,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -8734,10 +8887,9 @@ impl FromXml for CTGvmlPictureNonVisual {
         }
 
         Ok(Self {
-            common_non_visual_properties: f_common_non_visual_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPr".to_string()))?,
+            common_non_visual_properties: f_common_non_visual_properties.unwrap_or_default(),
             common_non_visual_picture_properties: f_common_non_visual_picture_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPicPr".to_string()))?,
+                .unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -8794,10 +8946,13 @@ impl FromXml for CTGvmlPicture {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8854,10 +9009,12 @@ impl FromXml for CTGvmlPicture {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -8892,11 +9049,9 @@ impl FromXml for CTGvmlPicture {
         }
 
         Ok(Self {
-            nv_pic_pr: f_nv_pic_pr
-                .ok_or_else(|| ParseError::MissingAttribute("nvPicPr".to_string()))?,
-            blip_fill: f_blip_fill
-                .ok_or_else(|| ParseError::MissingAttribute("blipFill".to_string()))?,
-            sp_pr: f_sp_pr.ok_or_else(|| ParseError::MissingAttribute("spPr".to_string()))?,
+            nv_pic_pr: f_nv_pic_pr.unwrap_or_default(),
+            blip_fill: f_blip_fill.unwrap_or_default(),
+            sp_pr: f_sp_pr.unwrap_or_default(),
             style: f_style,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -9003,10 +9158,8 @@ impl FromXml for CTGvmlGraphicFrameNonVisual {
         }
 
         Ok(Self {
-            common_non_visual_properties: f_common_non_visual_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPr".to_string()))?,
-            c_nv_graphic_frame_pr: f_c_nv_graphic_frame_pr
-                .ok_or_else(|| ParseError::MissingAttribute("cNvGraphicFramePr".to_string()))?,
+            common_non_visual_properties: f_common_non_visual_properties.unwrap_or_default(),
+            c_nv_graphic_frame_pr: f_c_nv_graphic_frame_pr.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -9045,12 +9198,14 @@ impl FromXml for CTGvmlGraphicalObjectFrame {
                                 }
                             }
                             b"graphic" => {
-                                f_graphic = Some(Box::new(CTGraphicalObjectData::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTGraphicalObjectData::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_graphic = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"xfrm" => {
@@ -9099,12 +9254,14 @@ impl FromXml for CTGvmlGraphicalObjectFrame {
                                 }
                             }
                             b"graphic" => {
-                                f_graphic = Some(Box::new(CTGraphicalObjectData::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTGraphicalObjectData::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_graphic = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"xfrm" => {
@@ -9147,12 +9304,9 @@ impl FromXml for CTGvmlGraphicalObjectFrame {
         }
 
         Ok(Self {
-            nv_graphic_frame_pr: f_nv_graphic_frame_pr
-                .ok_or_else(|| ParseError::MissingAttribute("nvGraphicFramePr".to_string()))?,
-            graphic: f_graphic
-                .ok_or_else(|| ParseError::MissingAttribute("graphic".to_string()))?,
-            transform: f_transform
-                .ok_or_else(|| ParseError::MissingAttribute("xfrm".to_string()))?,
+            nv_graphic_frame_pr: f_nv_graphic_frame_pr.unwrap_or_default(),
+            graphic: f_graphic.unwrap_or_default(),
+            transform: f_transform.unwrap_or_default(),
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
             extra_children,
@@ -9258,10 +9412,8 @@ impl FromXml for CTGvmlGroupShapeNonVisual {
         }
 
         Ok(Self {
-            common_non_visual_properties: f_common_non_visual_properties
-                .ok_or_else(|| ParseError::MissingAttribute("cNvPr".to_string()))?,
-            c_nv_grp_sp_pr: f_c_nv_grp_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("cNvGrpSpPr".to_string()))?,
+            common_non_visual_properties: f_common_non_visual_properties.unwrap_or_default(),
+            c_nv_grp_sp_pr: f_c_nv_grp_sp_pr.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -9477,10 +9629,8 @@ impl FromXml for CTGvmlGroupShape {
         }
 
         Ok(Self {
-            nv_grp_sp_pr: f_nv_grp_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("nvGrpSpPr".to_string()))?,
-            grp_sp_pr: f_grp_sp_pr
-                .ok_or_else(|| ParseError::MissingAttribute("grpSpPr".to_string()))?,
+            nv_grp_sp_pr: f_nv_grp_sp_pr.unwrap_or_default(),
+            grp_sp_pr: f_grp_sp_pr.unwrap_or_default(),
             tx_sp: f_tx_sp,
             sp: f_sp,
             cxn_sp: f_cxn_sp,
@@ -9517,7 +9667,7 @@ impl FromXml for CTCamera {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-3d")]
                 b"prst" => {
@@ -9550,11 +9700,14 @@ impl FromXml for CTCamera {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"rot" => {
-                                f_rot =
-                                    Some(Box::new(CTSphereCoords::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSphereCoords::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_rot = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -9578,10 +9731,14 @@ impl FromXml for CTCamera {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"rot" => {
-                                f_rot = Some(Box::new(CTSphereCoords::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSphereCoords::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_rot = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -9608,7 +9765,7 @@ impl FromXml for CTCamera {
 
         Ok(Self {
             #[cfg(feature = "dml-3d")]
-            preset: f_preset.ok_or_else(|| ParseError::MissingAttribute("prst".to_string()))?,
+            preset: f_preset.ok_or(ParseError::MissingAttribute("prst"))?,
             #[cfg(feature = "dml-3d")]
             fov: f_fov,
             #[cfg(feature = "dml-3d")]
@@ -9644,7 +9801,7 @@ impl FromXml for CTLightRig {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-3d")]
                 b"rig" => {
@@ -9673,11 +9830,14 @@ impl FromXml for CTLightRig {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"rot" => {
-                                f_rot =
-                                    Some(Box::new(CTSphereCoords::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSphereCoords::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_rot = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -9701,10 +9861,14 @@ impl FromXml for CTLightRig {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"rot" => {
-                                f_rot = Some(Box::new(CTSphereCoords::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSphereCoords::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_rot = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -9731,9 +9895,9 @@ impl FromXml for CTLightRig {
 
         Ok(Self {
             #[cfg(feature = "dml-3d")]
-            rig: f_rig.ok_or_else(|| ParseError::MissingAttribute("rig".to_string()))?,
+            rig: f_rig.ok_or(ParseError::MissingAttribute("rig"))?,
             #[cfg(feature = "dml-3d")]
-            dir: f_dir.ok_or_else(|| ParseError::MissingAttribute("dir".to_string()))?,
+            dir: f_dir.ok_or(ParseError::MissingAttribute("dir"))?,
             #[cfg(feature = "dml-3d")]
             rot: f_rot,
             #[cfg(feature = "extra-attrs")]
@@ -9772,19 +9936,23 @@ impl FromXml for CTScene3D {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"camera" => {
-                                f_camera = Some(Box::new(CTCamera::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTCamera::from_xml(reader, &e, false))? {
+                                    f_camera = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
                             b"lightRig" => {
-                                f_light_rig =
-                                    Some(Box::new(CTLightRig::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTLightRig::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_light_rig = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
@@ -9827,19 +9995,22 @@ impl FromXml for CTScene3D {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-3d")]
                             b"camera" => {
-                                f_camera = Some(Box::new(CTCamera::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTCamera::from_xml(reader, &e, true))? {
+                                    f_camera = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
                             b"lightRig" => {
-                                f_light_rig =
-                                    Some(Box::new(CTLightRig::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTLightRig::from_xml(reader, &e, true))? {
+                                    f_light_rig = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
@@ -9885,10 +10056,9 @@ impl FromXml for CTScene3D {
 
         Ok(Self {
             #[cfg(feature = "dml-3d")]
-            camera: f_camera.ok_or_else(|| ParseError::MissingAttribute("camera".to_string()))?,
+            camera: f_camera.ok_or(ParseError::MissingAttribute("camera"))?,
             #[cfg(feature = "dml-3d")]
-            light_rig: f_light_rig
-                .ok_or_else(|| ParseError::MissingAttribute("lightRig".to_string()))?,
+            light_rig: f_light_rig.ok_or(ParseError::MissingAttribute("lightRig"))?,
             #[cfg(feature = "dml-3d")]
             backdrop: f_backdrop,
             #[cfg(feature = "dml-extensions")]
@@ -9922,24 +10092,32 @@ impl FromXml for CTBackdrop {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"anchor" => {
-                                f_anchor = Some(Box::new(CTPoint3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTPoint3D::from_xml(reader, &e, false))? {
+                                    f_anchor = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"norm" => {
-                                f_norm = Some(Box::new(CTVector3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTVector3D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_norm = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"up" => {
-                                f_up = Some(Box::new(CTVector3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTVector3D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_up = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -9971,24 +10149,30 @@ impl FromXml for CTBackdrop {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"anchor" => {
-                                f_anchor = Some(Box::new(CTPoint3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTPoint3D::from_xml(reader, &e, true))? {
+                                    f_anchor = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"norm" => {
-                                f_norm = Some(Box::new(CTVector3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTVector3D::from_xml(reader, &e, true))? {
+                                    f_norm = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"up" => {
-                                f_up = Some(Box::new(CTVector3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTVector3D::from_xml(reader, &e, true))? {
+                                    f_up = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -10023,9 +10207,9 @@ impl FromXml for CTBackdrop {
         }
 
         Ok(Self {
-            anchor: f_anchor.ok_or_else(|| ParseError::MissingAttribute("anchor".to_string()))?,
-            norm: f_norm.ok_or_else(|| ParseError::MissingAttribute("norm".to_string()))?,
-            up: f_up.ok_or_else(|| ParseError::MissingAttribute("up".to_string()))?,
+            anchor: f_anchor.unwrap_or_default(),
+            norm: f_norm.unwrap_or_default(),
+            up: f_up.unwrap_or_default(),
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
             extra_children,
@@ -10050,7 +10234,7 @@ impl FromXml for CTBevel {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-3d")]
                 b"w" => {
@@ -10139,7 +10323,7 @@ impl FromXml for CTShape3D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-3d")]
                 b"z" => {
@@ -10342,7 +10526,7 @@ impl FromXml for CTFlatText {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"z" => {
                     f_z = Some(val.into_owned());
@@ -10419,7 +10603,7 @@ impl FromXml for CTAlphaBiLevelEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"thresh" => {
                     f_thresh = Some(val.into_owned());
@@ -10454,7 +10638,7 @@ impl FromXml for CTAlphaBiLevelEffect {
         }
 
         Ok(Self {
-            thresh: f_thresh.ok_or_else(|| ParseError::MissingAttribute("thresh".to_string()))?,
+            thresh: f_thresh.ok_or(ParseError::MissingAttribute("thresh"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -10538,11 +10722,14 @@ impl FromXml for CTAlphaInverseEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -10566,11 +10753,14 @@ impl FromXml for CTAlphaInverseEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -10615,7 +10805,7 @@ impl FromXml for CTAlphaModulateFixedEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"amt" => {
                     f_amt = Some(val.into_owned());
@@ -10669,7 +10859,7 @@ impl FromXml for CTAlphaOutsetEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"rad" => {
                     f_rad = Some(val.into_owned());
@@ -10723,7 +10913,7 @@ impl FromXml for CTAlphaReplaceEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"a" => {
                     f_anchor = Some(val.into_owned());
@@ -10758,7 +10948,7 @@ impl FromXml for CTAlphaReplaceEffect {
         }
 
         Ok(Self {
-            anchor: f_anchor.ok_or_else(|| ParseError::MissingAttribute("a".to_string()))?,
+            anchor: f_anchor.ok_or(ParseError::MissingAttribute("a"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -10777,7 +10967,7 @@ impl FromXml for CTBiLevelEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"thresh" => {
                     f_thresh = Some(val.into_owned());
@@ -10812,7 +11002,7 @@ impl FromXml for CTBiLevelEffect {
         }
 
         Ok(Self {
-            thresh: f_thresh.ok_or_else(|| ParseError::MissingAttribute("thresh".to_string()))?,
+            thresh: f_thresh.ok_or(ParseError::MissingAttribute("thresh"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -10834,7 +11024,7 @@ impl FromXml for CTBlurEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"rad" => {
@@ -10902,7 +11092,7 @@ impl FromXml for CTColorChangeEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"useA" => {
                     f_use_a = Some(val == "true" || val == "1");
@@ -10995,9 +11185,8 @@ impl FromXml for CTColorChangeEffect {
 
         Ok(Self {
             use_a: f_use_a,
-            clr_from: f_clr_from
-                .ok_or_else(|| ParseError::MissingAttribute("clrFrom".to_string()))?,
-            clr_to: f_clr_to.ok_or_else(|| ParseError::MissingAttribute("clrTo".to_string()))?,
+            clr_from: f_clr_from.unwrap_or_default(),
+            clr_to: f_clr_to.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -11027,11 +11216,14 @@ impl FromXml for CTColorReplaceEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11055,11 +11247,14 @@ impl FromXml for CTColorReplaceEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11113,10 +11308,14 @@ impl FromXml for CTDuotoneEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11140,10 +11339,14 @@ impl FromXml for CTDuotoneEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11194,7 +11397,7 @@ impl FromXml for CTGlowEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"rad" => {
@@ -11219,11 +11422,14 @@ impl FromXml for CTGlowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11247,11 +11453,14 @@ impl FromXml for CTGlowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11330,7 +11539,7 @@ impl FromXml for CTHSLEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"hue" => {
                     f_hue = val.parse().ok();
@@ -11402,7 +11611,7 @@ impl FromXml for CTInnerShadowEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"blurRad" => {
@@ -11435,11 +11644,14 @@ impl FromXml for CTInnerShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11463,11 +11675,14 @@ impl FromXml for CTInnerShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11521,7 +11736,7 @@ impl FromXml for CTLuminanceEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"bright" => {
                     f_bright = Some(val.into_owned());
@@ -11601,7 +11816,7 @@ impl FromXml for CTOuterShadowEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"blurRad" => {
@@ -11658,11 +11873,14 @@ impl FromXml for CTOuterShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11686,11 +11904,14 @@ impl FromXml for CTOuterShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11762,7 +11983,7 @@ impl FromXml for CTPresetShadowEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"prst" => {
                     f_preset = val.parse().ok();
@@ -11792,11 +12013,14 @@ impl FromXml for CTPresetShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11820,11 +12044,14 @@ impl FromXml for CTPresetShadowEffect {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -11850,7 +12077,7 @@ impl FromXml for CTPresetShadowEffect {
         }
 
         Ok(Self {
-            preset: f_preset.ok_or_else(|| ParseError::MissingAttribute("prst".to_string()))?,
+            preset: f_preset.ok_or(ParseError::MissingAttribute("prst"))?,
             dist: f_dist,
             dir: f_dir,
             color_choice: f_color_choice,
@@ -11901,7 +12128,7 @@ impl FromXml for CTReflectionEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"blurRad" => {
@@ -12036,7 +12263,7 @@ impl FromXml for CTRelativeOffsetEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"tx" => {
                     f_tx = Some(val.into_owned());
@@ -12095,7 +12322,7 @@ impl FromXml for CTSoftEdgesEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-effects")]
                 b"rad" => {
@@ -12132,7 +12359,7 @@ impl FromXml for CTSoftEdgesEffect {
 
         Ok(Self {
             #[cfg(feature = "dml-effects")]
-            rad: f_rad.ok_or_else(|| ParseError::MissingAttribute("rad".to_string()))?,
+            rad: f_rad.ok_or(ParseError::MissingAttribute("rad"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -12152,7 +12379,7 @@ impl FromXml for CTTintEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"hue" => {
                     f_hue = val.parse().ok();
@@ -12215,7 +12442,7 @@ impl FromXml for CTTransformEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"sx" => {
                     f_sx = Some(val.into_owned());
@@ -12326,11 +12553,14 @@ impl FromXml for SolidColorFill {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -12354,11 +12584,14 @@ impl FromXml for SolidColorFill {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -12404,7 +12637,7 @@ impl FromXml for CTLinearShadeProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"ang" => {
                     f_ang = val.parse().ok();
@@ -12467,7 +12700,7 @@ impl FromXml for CTPathShadeProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"path" => {
                     f_path = val.parse().ok();
@@ -12597,7 +12830,7 @@ impl FromXml for CTGradientStop {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"pos" => {
                     f_pos = Some(val.into_owned());
@@ -12621,11 +12854,14 @@ impl FromXml for CTGradientStop {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -12649,11 +12885,14 @@ impl FromXml for CTGradientStop {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -12679,7 +12918,7 @@ impl FromXml for CTGradientStop {
         }
 
         Ok(Self {
-            pos: f_pos.ok_or_else(|| ParseError::MissingAttribute("pos".to_string()))?,
+            pos: f_pos.unwrap_or_default(),
             color_choice: f_color_choice,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -12795,7 +13034,7 @@ impl FromXml for GradientFill {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-fills")]
                 b"flip" => {
@@ -12951,7 +13190,7 @@ impl FromXml for CTTileInfoProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"tx" => {
                     f_tx = Some(val.into_owned());
@@ -13177,7 +13416,7 @@ impl FromXml for Blip {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-fills")]
                 b"embed" => {
@@ -13210,11 +13449,14 @@ impl FromXml for Blip {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-fills")]
                             b"alphaBiLevel" => {
-                                f_alpha_bi_level
-                                    .push(CTAlphaBiLevelEffect::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAlphaBiLevelEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alpha_bi_level.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13264,19 +13506,26 @@ impl FromXml for Blip {
                             }
                             #[cfg(feature = "dml-fills")]
                             b"alphaRepl" => {
-                                f_alpha_repl
-                                    .push(CTAlphaReplaceEffect::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAlphaReplaceEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alpha_repl.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
                             b"biLevel" => {
-                                f_bi_level.push(CTBiLevelEffect::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTBiLevelEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_bi_level.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13314,11 +13563,14 @@ impl FromXml for Blip {
                             }
                             #[cfg(feature = "dml-fills")]
                             b"fillOverlay" => {
-                                f_fill_overlay
-                                    .push(CTFillOverlayEffect::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFillOverlayEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_fill_overlay.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13384,11 +13636,14 @@ impl FromXml for Blip {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-fills")]
                             b"alphaBiLevel" => {
-                                f_alpha_bi_level
-                                    .push(CTAlphaBiLevelEffect::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAlphaBiLevelEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alpha_bi_level.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13436,19 +13691,26 @@ impl FromXml for Blip {
                             }
                             #[cfg(feature = "dml-fills")]
                             b"alphaRepl" => {
-                                f_alpha_repl
-                                    .push(CTAlphaReplaceEffect::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAlphaReplaceEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alpha_repl.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
                             b"biLevel" => {
-                                f_bi_level.push(CTBiLevelEffect::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTBiLevelEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_bi_level.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13485,11 +13747,14 @@ impl FromXml for Blip {
                             }
                             #[cfg(feature = "dml-fills")]
                             b"fillOverlay" => {
-                                f_fill_overlay
-                                    .push(CTFillOverlayEffect::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFillOverlayEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_fill_overlay.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-fills")]
@@ -13631,7 +13896,7 @@ impl FromXml for BlipFillProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-fills")]
                 b"dpi" => {
@@ -13790,7 +14055,7 @@ impl FromXml for PatternFill {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-fills")]
                 b"prst" => {
@@ -14157,7 +14422,7 @@ impl FromXml for CTFillOverlayEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"blend" => {
                     f_blend = val.parse().ok();
@@ -14239,7 +14504,7 @@ impl FromXml for CTFillOverlayEffect {
         }
 
         Ok(Self {
-            blend: f_blend.ok_or_else(|| ParseError::MissingAttribute("blend".to_string()))?,
+            blend: f_blend.ok_or(ParseError::MissingAttribute("blend"))?,
             fill_properties: f_fill_properties,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -14261,7 +14526,7 @@ impl FromXml for CTEffectReference {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"ref" => {
                     f_ref = Some(val.into_owned());
@@ -14296,7 +14561,7 @@ impl FromXml for CTEffectReference {
         }
 
         Ok(Self {
-            r#ref: f_ref.ok_or_else(|| ParseError::MissingAttribute("ref".to_string()))?,
+            r#ref: f_ref.ok_or(ParseError::MissingAttribute("ref"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -14456,7 +14721,7 @@ impl FromXml for EffectContainer {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"type" => {
                     f_type = val.parse().ok();
@@ -14488,10 +14753,12 @@ impl FromXml for EffectContainer {
                             | b"glow" | b"grayscl" | b"hsl" | b"innerShdw" | b"lum"
                             | b"outerShdw" | b"prstShdw" | b"reflection" | b"relOff"
                             | b"softEdge" | b"tint" | b"xfrm" => {
-                                f_effect.push(EGEffect::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(EGEffect::from_xml(reader, &e, false))? {
+                                    f_effect.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -14520,10 +14787,12 @@ impl FromXml for EffectContainer {
                             | b"glow" | b"grayscl" | b"hsl" | b"innerShdw" | b"lum"
                             | b"outerShdw" | b"prstShdw" | b"reflection" | b"relOff"
                             | b"softEdge" | b"tint" | b"xfrm" => {
-                                f_effect.push(EGEffect::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(EGEffect::from_xml(reader, &e, true))? {
+                                    f_effect.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -14577,7 +14846,7 @@ impl FromXml for CTBlendEffect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"blend" => {
                     f_blend = val.parse().ok();
@@ -14657,8 +14926,8 @@ impl FromXml for CTBlendEffect {
         }
 
         Ok(Self {
-            blend: f_blend.ok_or_else(|| ParseError::MissingAttribute("blend".to_string()))?,
-            cont: f_cont.ok_or_else(|| ParseError::MissingAttribute("cont".to_string()))?,
+            blend: f_blend.ok_or(ParseError::MissingAttribute("blend"))?,
+            cont: f_cont.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -14711,12 +14980,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"fillOverlay" => {
-                                f_fill_overlay = Some(Box::new(CTFillOverlayEffect::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFillOverlayEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_fill_overlay = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-effects")]
@@ -14749,12 +15020,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"prstShdw" => {
-                                f_prst_shdw = Some(Box::new(CTPresetShadowEffect::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPresetShadowEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_prst_shdw = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-effects")]
@@ -14769,11 +15042,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"softEdge" => {
-                                f_soft_edge =
-                                    Some(Box::new(CTSoftEdgesEffect::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSoftEdgesEffect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_soft_edge = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -14805,12 +15081,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"fillOverlay" => {
-                                f_fill_overlay = Some(Box::new(CTFillOverlayEffect::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFillOverlayEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_fill_overlay = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-effects")]
@@ -14843,12 +15121,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"prstShdw" => {
-                                f_prst_shdw = Some(Box::new(CTPresetShadowEffect::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPresetShadowEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_prst_shdw = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-effects")]
@@ -14862,11 +15142,14 @@ impl FromXml for EffectList {
                             }
                             #[cfg(feature = "dml-effects")]
                             b"softEdge" => {
-                                f_soft_edge =
-                                    Some(Box::new(CTSoftEdgesEffect::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTSoftEdgesEffect::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_soft_edge = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15035,7 +15318,7 @@ impl FromXml for CTGeomGuide {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"name" => {
                     f_name = Some(val.into_owned());
@@ -15073,8 +15356,8 @@ impl FromXml for CTGeomGuide {
         }
 
         Ok(Self {
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
-            fmla: f_fmla.ok_or_else(|| ParseError::MissingAttribute("fmla".to_string()))?,
+            name: f_name.ok_or(ParseError::MissingAttribute("name"))?,
+            fmla: f_fmla.ok_or(ParseError::MissingAttribute("fmla"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -15101,10 +15384,13 @@ impl FromXml for CTGeomGuideList {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"gd" => {
-                                f_gd.push(CTGeomGuide::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTGeomGuide::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_gd.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15127,10 +15413,13 @@ impl FromXml for CTGeomGuideList {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"gd" => {
-                                f_gd.push(CTGeomGuide::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTGeomGuide::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_gd.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15176,7 +15465,7 @@ impl FromXml for CTAdjPoint2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"x" => {
                     f_x = Some(val.into_owned());
@@ -15214,8 +15503,8 @@ impl FromXml for CTAdjPoint2D {
         }
 
         Ok(Self {
-            x: f_x.ok_or_else(|| ParseError::MissingAttribute("x".to_string()))?,
-            y: f_y.ok_or_else(|| ParseError::MissingAttribute("y".to_string()))?,
+            x: f_x.ok_or(ParseError::MissingAttribute("x"))?,
+            y: f_y.ok_or(ParseError::MissingAttribute("y"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -15237,7 +15526,7 @@ impl FromXml for CTGeomRect {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"l" => {
                     f_l = Some(val.into_owned());
@@ -15281,11 +15570,10 @@ impl FromXml for CTGeomRect {
         }
 
         Ok(Self {
-            l: f_l.ok_or_else(|| ParseError::MissingAttribute("l".to_string()))?,
-            t: f_t.ok_or_else(|| ParseError::MissingAttribute("t".to_string()))?,
-            relationship_id: f_relationship_id
-                .ok_or_else(|| ParseError::MissingAttribute("r".to_string()))?,
-            b: f_b.ok_or_else(|| ParseError::MissingAttribute("b".to_string()))?,
+            l: f_l.ok_or(ParseError::MissingAttribute("l"))?,
+            t: f_t.ok_or(ParseError::MissingAttribute("t"))?,
+            relationship_id: f_relationship_id.ok_or(ParseError::MissingAttribute("r"))?,
+            b: f_b.ok_or(ParseError::MissingAttribute("b"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -15314,7 +15602,7 @@ impl FromXml for CTXYAdjustHandle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"gdRefX" => {
                     f_gd_ref_x = Some(val.into_owned());
@@ -15352,10 +15640,14 @@ impl FromXml for CTXYAdjustHandle {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15378,10 +15670,13 @@ impl FromXml for CTXYAdjustHandle {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15413,7 +15708,7 @@ impl FromXml for CTXYAdjustHandle {
             gd_ref_y: f_gd_ref_y,
             min_y: f_min_y,
             max_y: f_max_y,
-            pos: f_pos.ok_or_else(|| ParseError::MissingAttribute("pos".to_string()))?,
+            pos: f_pos.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -15444,7 +15739,7 @@ impl FromXml for CTPolarAdjustHandle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"gdRefR" => {
                     f_gd_ref_r = Some(val.into_owned());
@@ -15482,10 +15777,14 @@ impl FromXml for CTPolarAdjustHandle {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15508,10 +15807,13 @@ impl FromXml for CTPolarAdjustHandle {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15543,7 +15845,7 @@ impl FromXml for CTPolarAdjustHandle {
             gd_ref_ang: f_gd_ref_ang,
             min_ang: f_min_ang,
             max_ang: f_max_ang,
-            pos: f_pos.ok_or_else(|| ParseError::MissingAttribute("pos".to_string()))?,
+            pos: f_pos.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -15569,7 +15871,7 @@ impl FromXml for CTConnectionSite {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"ang" => {
                     f_ang = Some(val.into_owned());
@@ -15592,10 +15894,14 @@ impl FromXml for CTConnectionSite {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15618,10 +15924,13 @@ impl FromXml for CTConnectionSite {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"pos" => {
-                                f_pos = Some(Box::new(CTAdjPoint2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -15647,8 +15956,8 @@ impl FromXml for CTConnectionSite {
         }
 
         Ok(Self {
-            ang: f_ang.ok_or_else(|| ParseError::MissingAttribute("ang".to_string()))?,
-            pos: f_pos.ok_or_else(|| ParseError::MissingAttribute("pos".to_string()))?,
+            ang: f_ang.unwrap_or_default(),
+            pos: f_pos.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -15850,7 +16159,7 @@ impl FromXml for CTConnection {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"id" => {
                     f_id = val.parse().ok();
@@ -15888,8 +16197,8 @@ impl FromXml for CTConnection {
         }
 
         Ok(Self {
-            id: f_id.ok_or_else(|| ParseError::MissingAttribute("id".to_string()))?,
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            id: f_id.ok_or(ParseError::MissingAttribute("id"))?,
+            idx: f_idx.ok_or(ParseError::MissingAttribute("idx"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -15911,7 +16220,7 @@ impl FromXml for CTPath2DArcTo {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"wR" => {
                     f_w_r = Some(val.into_owned());
@@ -15955,10 +16264,10 @@ impl FromXml for CTPath2DArcTo {
         }
 
         Ok(Self {
-            w_r: f_w_r.ok_or_else(|| ParseError::MissingAttribute("wR".to_string()))?,
-            h_r: f_h_r.ok_or_else(|| ParseError::MissingAttribute("hR".to_string()))?,
-            st_ang: f_st_ang.ok_or_else(|| ParseError::MissingAttribute("stAng".to_string()))?,
-            sw_ang: f_sw_ang.ok_or_else(|| ParseError::MissingAttribute("swAng".to_string()))?,
+            w_r: f_w_r.ok_or(ParseError::MissingAttribute("wR"))?,
+            h_r: f_h_r.ok_or(ParseError::MissingAttribute("hR"))?,
+            st_ang: f_st_ang.ok_or(ParseError::MissingAttribute("stAng"))?,
+            sw_ang: f_sw_ang.ok_or(ParseError::MissingAttribute("swAng"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -15985,10 +16294,14 @@ impl FromXml for CTPath2DQuadBezierTo {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"pt" => {
-                                f_pt.push(CTAdjPoint2D::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -16011,10 +16324,13 @@ impl FromXml for CTPath2DQuadBezierTo {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"pt" => {
-                                f_pt.push(CTAdjPoint2D::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -16067,10 +16383,14 @@ impl FromXml for CTPath2DCubicBezierTo {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"pt" => {
-                                f_pt.push(CTAdjPoint2D::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -16093,10 +16413,13 @@ impl FromXml for CTPath2DCubicBezierTo {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"pt" => {
-                                f_pt.push(CTAdjPoint2D::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -16183,7 +16506,7 @@ impl FromXml for CTPath2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"w" => {
                     f_width = val.parse().ok();
@@ -16225,25 +16548,36 @@ impl FromXml for CTPath2D {
                                 }
                             }
                             b"moveTo" => {
-                                f_move_to
-                                    .push(Box::new(CTAdjPoint2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_move_to.push(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"lnTo" => {
-                                f_ln_to.push(Box::new(CTAdjPoint2D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTAdjPoint2D::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ln_to.push(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"arcTo" => {
-                                f_arc_to.push(CTPath2DArcTo::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPath2DArcTo::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_arc_to.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"quadBezTo" => {
@@ -16289,24 +16623,34 @@ impl FromXml for CTPath2D {
                                 }
                             }
                             b"moveTo" => {
-                                f_move_to.push(Box::new(CTAdjPoint2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_move_to.push(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"lnTo" => {
-                                f_ln_to.push(Box::new(CTAdjPoint2D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTAdjPoint2D::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ln_to.push(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"arcTo" => {
-                                f_arc_to.push(CTPath2DArcTo::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPath2DArcTo::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_arc_to.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"quadBezTo" => {
@@ -16466,7 +16810,7 @@ impl FromXml for CTPresetGeometry2D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"prst" => {
                     f_preset = val.parse().ok();
@@ -16546,7 +16890,7 @@ impl FromXml for CTPresetGeometry2D {
         }
 
         Ok(Self {
-            preset: f_preset.ok_or_else(|| ParseError::MissingAttribute("prst".to_string()))?,
+            preset: f_preset.ok_or(ParseError::MissingAttribute("prst"))?,
             av_lst: f_av_lst,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -16573,7 +16917,7 @@ impl FromXml for CTPresetTextShape {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"prst" => {
                     f_preset = val.parse().ok();
@@ -16653,7 +16997,7 @@ impl FromXml for CTPresetTextShape {
         }
 
         Ok(Self {
-            preset: f_preset.ok_or_else(|| ParseError::MissingAttribute("prst".to_string()))?,
+            preset: f_preset.ok_or(ParseError::MissingAttribute("prst"))?,
             av_lst: f_av_lst,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -16722,10 +17066,13 @@ impl FromXml for CTCustomGeometry2D {
                                 }
                             }
                             b"rect" => {
-                                f_rect = Some(Box::new(CTGeomRect::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTGeomRect::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_rect = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"pathLst" => {
@@ -16789,10 +17136,12 @@ impl FromXml for CTCustomGeometry2D {
                                 }
                             }
                             b"rect" => {
-                                f_rect = Some(Box::new(CTGeomRect::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTGeomRect::from_xml(reader, &e, true))? {
+                                    f_rect = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"pathLst" => {
@@ -16831,8 +17180,7 @@ impl FromXml for CTCustomGeometry2D {
             ah_lst: f_ah_lst,
             cxn_lst: f_cxn_lst,
             rect: f_rect,
-            path_lst: f_path_lst
-                .ok_or_else(|| ParseError::MissingAttribute("pathLst".to_string()))?,
+            path_lst: f_path_lst.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -16902,7 +17250,7 @@ impl FromXml for CTLineEndProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-lines")]
                 b"type" => {
@@ -17057,7 +17405,7 @@ impl FromXml for CTLineJoinMiterProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"lim" => {
                     f_lim = Some(val.into_owned());
@@ -17139,7 +17487,7 @@ impl FromXml for CTPresetLineDashProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-lines")]
                 b"val" => {
@@ -17198,7 +17546,7 @@ impl FromXml for CTDashStop {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-lines")]
                 b"d" => {
@@ -17239,9 +17587,9 @@ impl FromXml for CTDashStop {
 
         Ok(Self {
             #[cfg(feature = "dml-lines")]
-            d: f_d.ok_or_else(|| ParseError::MissingAttribute("d".to_string()))?,
+            d: f_d.ok_or(ParseError::MissingAttribute("d"))?,
             #[cfg(feature = "dml-lines")]
-            sp: f_sp.ok_or_else(|| ParseError::MissingAttribute("sp".to_string()))?,
+            sp: f_sp.ok_or(ParseError::MissingAttribute("sp"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -17268,10 +17616,13 @@ impl FromXml for CTDashStopList {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"ds" => {
-                                f_ds.push(CTDashStop::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTDashStop::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ds.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -17294,10 +17645,12 @@ impl FromXml for CTDashStopList {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"ds" => {
-                                f_ds.push(CTDashStop::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDashStop::from_xml(reader, &e, true))? {
+                                    f_ds.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -17385,7 +17738,7 @@ impl FromXml for LineProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-lines")]
                 b"w" => {
@@ -17630,7 +17983,7 @@ impl FromXml for CTShapeProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-shapes")]
                 b"bwMode" => {
@@ -17662,11 +18015,13 @@ impl FromXml for CTShapeProperties {
                                 }
                             }
                             b"custGeom" | b"prstGeom" => {
-                                f_geometry =
-                                    Some(Box::new(EGGeometry::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(EGGeometry::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_geometry = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"noFill" | b"solidFill" | b"gradFill" | b"blipFill" | b"pattFill"
@@ -17698,10 +18053,12 @@ impl FromXml for CTShapeProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
@@ -17750,11 +18107,12 @@ impl FromXml for CTShapeProperties {
                                 }
                             }
                             b"custGeom" | b"prstGeom" => {
-                                f_geometry =
-                                    Some(Box::new(EGGeometry::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(EGGeometry::from_xml(reader, &e, true))? {
+                                    f_geometry = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"noFill" | b"solidFill" | b"gradFill" | b"blipFill" | b"pattFill"
@@ -17785,10 +18143,12 @@ impl FromXml for CTShapeProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-3d")]
@@ -17878,7 +18238,7 @@ impl FromXml for CTGroupShapeProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-shapes")]
                 b"bwMode" => {
@@ -17930,10 +18290,12 @@ impl FromXml for CTGroupShapeProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -17992,10 +18354,12 @@ impl FromXml for CTGroupShapeProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-extensions")]
@@ -18066,7 +18430,7 @@ impl FromXml for CTStyleMatrixReference {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"idx" => {
@@ -18091,11 +18455,14 @@ impl FromXml for CTStyleMatrixReference {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18119,11 +18486,14 @@ impl FromXml for CTStyleMatrixReference {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18150,7 +18520,7 @@ impl FromXml for CTStyleMatrixReference {
 
         Ok(Self {
             #[cfg(feature = "dml-themes")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             color_choice: f_color_choice,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -18178,7 +18548,7 @@ impl FromXml for CTFontReference {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"idx" => {
@@ -18203,11 +18573,14 @@ impl FromXml for CTFontReference {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18231,11 +18604,14 @@ impl FromXml for CTFontReference {
                         match e.local_name().as_ref() {
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18262,7 +18638,7 @@ impl FromXml for CTFontReference {
 
         Ok(Self {
             #[cfg(feature = "dml-themes")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.ok_or(ParseError::MissingAttribute("idx"))?,
             color_choice: f_color_choice,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -18330,11 +18706,14 @@ impl FromXml for ShapeStyle {
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"fontRef" => {
-                                f_font_ref =
-                                    Some(Box::new(CTFontReference::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFontReference::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_font_ref = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18388,11 +18767,14 @@ impl FromXml for ShapeStyle {
                             }
                             #[cfg(feature = "dml-shapes")]
                             b"fontRef" => {
-                                f_font_ref =
-                                    Some(Box::new(CTFontReference::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTFontReference::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_font_ref = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -18419,16 +18801,13 @@ impl FromXml for ShapeStyle {
 
         Ok(Self {
             #[cfg(feature = "dml-shapes")]
-            ln_ref: f_ln_ref.ok_or_else(|| ParseError::MissingAttribute("lnRef".to_string()))?,
+            ln_ref: f_ln_ref.unwrap_or_default(),
             #[cfg(feature = "dml-shapes")]
-            fill_ref: f_fill_ref
-                .ok_or_else(|| ParseError::MissingAttribute("fillRef".to_string()))?,
+            fill_ref: f_fill_ref.unwrap_or_default(),
             #[cfg(feature = "dml-shapes")]
-            effect_ref: f_effect_ref
-                .ok_or_else(|| ParseError::MissingAttribute("effectRef".to_string()))?,
+            effect_ref: f_effect_ref.unwrap_or_default(),
             #[cfg(feature = "dml-shapes")]
-            font_ref: f_font_ref
-                .ok_or_else(|| ParseError::MissingAttribute("fontRef".to_string()))?,
+            font_ref: f_font_ref.ok_or(ParseError::MissingAttribute("fontRef"))?,
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -18484,10 +18863,13 @@ impl FromXml for CTDefaultShapeDefinition {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -18544,10 +18926,12 @@ impl FromXml for CTDefaultShapeDefinition {
                                 }
                             }
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -18582,10 +18966,9 @@ impl FromXml for CTDefaultShapeDefinition {
         }
 
         Ok(Self {
-            sp_pr: f_sp_pr.ok_or_else(|| ParseError::MissingAttribute("spPr".to_string()))?,
-            body_pr: f_body_pr.ok_or_else(|| ParseError::MissingAttribute("bodyPr".to_string()))?,
-            lst_style: f_lst_style
-                .ok_or_else(|| ParseError::MissingAttribute("lstStyle".to_string()))?,
+            sp_pr: f_sp_pr.unwrap_or_default(),
+            body_pr: f_body_pr.unwrap_or_default(),
+            lst_style: f_lst_style.unwrap_or_default(),
             style: f_style,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -18796,7 +19179,7 @@ impl FromXml for CTColorMapping {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"bg1" => {
                     f_bg1 = val.parse().ok();
@@ -18911,25 +19294,18 @@ impl FromXml for CTColorMapping {
         }
 
         Ok(Self {
-            bg1: f_bg1.ok_or_else(|| ParseError::MissingAttribute("bg1".to_string()))?,
-            tx1: f_tx1.ok_or_else(|| ParseError::MissingAttribute("tx1".to_string()))?,
-            bg2: f_bg2.ok_or_else(|| ParseError::MissingAttribute("bg2".to_string()))?,
-            tx2: f_tx2.ok_or_else(|| ParseError::MissingAttribute("tx2".to_string()))?,
-            accent1: f_accent1
-                .ok_or_else(|| ParseError::MissingAttribute("accent1".to_string()))?,
-            accent2: f_accent2
-                .ok_or_else(|| ParseError::MissingAttribute("accent2".to_string()))?,
-            accent3: f_accent3
-                .ok_or_else(|| ParseError::MissingAttribute("accent3".to_string()))?,
-            accent4: f_accent4
-                .ok_or_else(|| ParseError::MissingAttribute("accent4".to_string()))?,
-            accent5: f_accent5
-                .ok_or_else(|| ParseError::MissingAttribute("accent5".to_string()))?,
-            accent6: f_accent6
-                .ok_or_else(|| ParseError::MissingAttribute("accent6".to_string()))?,
-            hlink: f_hlink.ok_or_else(|| ParseError::MissingAttribute("hlink".to_string()))?,
-            fol_hlink: f_fol_hlink
-                .ok_or_else(|| ParseError::MissingAttribute("folHlink".to_string()))?,
+            bg1: f_bg1.ok_or(ParseError::MissingAttribute("bg1"))?,
+            tx1: f_tx1.ok_or(ParseError::MissingAttribute("tx1"))?,
+            bg2: f_bg2.ok_or(ParseError::MissingAttribute("bg2"))?,
+            tx2: f_tx2.ok_or(ParseError::MissingAttribute("tx2"))?,
+            accent1: f_accent1.ok_or(ParseError::MissingAttribute("accent1"))?,
+            accent2: f_accent2.ok_or(ParseError::MissingAttribute("accent2"))?,
+            accent3: f_accent3.ok_or(ParseError::MissingAttribute("accent3"))?,
+            accent4: f_accent4.ok_or(ParseError::MissingAttribute("accent4"))?,
+            accent5: f_accent5.ok_or(ParseError::MissingAttribute("accent5"))?,
+            accent6: f_accent6.ok_or(ParseError::MissingAttribute("accent6"))?,
+            hlink: f_hlink.ok_or(ParseError::MissingAttribute("hlink"))?,
+            fol_hlink: f_fol_hlink.ok_or(ParseError::MissingAttribute("folHlink"))?,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -18972,11 +19348,14 @@ impl FromXml for CTColorMappingOverride {
                             }
                             #[cfg(feature = "dml-colors")]
                             b"overrideClrMapping" => {
-                                f_override_clr_mapping =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_override_clr_mapping = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19009,11 +19388,14 @@ impl FromXml for CTColorMappingOverride {
                             }
                             #[cfg(feature = "dml-colors")]
                             b"overrideClrMapping" => {
-                                f_override_clr_mapping =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_override_clr_mapping = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19078,11 +19460,14 @@ impl FromXml for CTColorSchemeAndMapping {
                                 }
                             }
                             b"clrMap" => {
-                                f_clr_map =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19113,11 +19498,14 @@ impl FromXml for CTColorSchemeAndMapping {
                                 }
                             }
                             b"clrMap" => {
-                                f_clr_map =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19143,8 +19531,7 @@ impl FromXml for CTColorSchemeAndMapping {
         }
 
         Ok(Self {
-            clr_scheme: f_clr_scheme
-                .ok_or_else(|| ParseError::MissingAttribute("clrScheme".to_string()))?,
+            clr_scheme: f_clr_scheme.unwrap_or_default(),
             clr_map: f_clr_map,
             #[cfg(feature = "extra-children")]
             extra_children,
@@ -19263,7 +19650,7 @@ impl FromXml for CTOfficeStyleSheet {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-themes")]
                 b"name" => {
@@ -19425,8 +19812,7 @@ impl FromXml for CTOfficeStyleSheet {
             #[cfg(feature = "dml-themes")]
             name: f_name,
             #[cfg(feature = "dml-themes")]
-            theme_elements: f_theme_elements
-                .ok_or_else(|| ParseError::MissingAttribute("themeElements".to_string()))?,
+            theme_elements: f_theme_elements.unwrap_or_default(),
             #[cfg(feature = "dml-themes")]
             object_defaults: f_object_defaults,
             #[cfg(feature = "dml-themes")]
@@ -19592,11 +19978,14 @@ impl FromXml for CTClipboardStyleSheet {
                                 }
                             }
                             b"clrMap" => {
-                                f_clr_map =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19627,11 +20016,14 @@ impl FromXml for CTClipboardStyleSheet {
                                 }
                             }
                             b"clrMap" => {
-                                f_clr_map =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -19657,9 +20049,8 @@ impl FromXml for CTClipboardStyleSheet {
         }
 
         Ok(Self {
-            theme_elements: f_theme_elements
-                .ok_or_else(|| ParseError::MissingAttribute("themeElements".to_string()))?,
-            clr_map: f_clr_map.ok_or_else(|| ParseError::MissingAttribute("clrMap".to_string()))?,
+            theme_elements: f_theme_elements.unwrap_or_default(),
+            clr_map: f_clr_map.ok_or(ParseError::MissingAttribute("clrMap"))?,
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -19715,7 +20106,7 @@ impl FromXml for CTTableCellProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-tables")]
                 b"marL" => {
@@ -20125,7 +20516,7 @@ impl FromXml for CTTableCol {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"w" => {
                     f_width = Some(val.into_owned());
@@ -20207,7 +20598,7 @@ impl FromXml for CTTableCol {
         }
 
         Ok(Self {
-            width: f_width.ok_or_else(|| ParseError::MissingAttribute("w".to_string()))?,
+            width: f_width.unwrap_or_default(),
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -20333,7 +20724,7 @@ impl FromXml for CTTableCell {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-tables")]
                 b"rowSpan" => {
@@ -20513,7 +20904,7 @@ impl FromXml for CTTableRow {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-tables")]
                 b"h" => {
@@ -20615,7 +21006,7 @@ impl FromXml for CTTableRow {
 
         Ok(Self {
             #[cfg(feature = "dml-tables")]
-            height: f_height.ok_or_else(|| ParseError::MissingAttribute("h".to_string()))?,
+            height: f_height.unwrap_or_default(),
             #[cfg(feature = "dml-tables")]
             tc: f_tc,
             #[cfg(feature = "dml-extensions")]
@@ -20664,7 +21055,7 @@ impl FromXml for CTTableProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-tables")]
                 b"rtl" => {
@@ -20990,8 +21381,7 @@ impl FromXml for CTTable {
             #[cfg(feature = "dml-tables")]
             tbl_pr: f_tbl_pr,
             #[cfg(feature = "dml-tables")]
-            tbl_grid: f_tbl_grid
-                .ok_or_else(|| ParseError::MissingAttribute("tblGrid".to_string()))?,
+            tbl_grid: f_tbl_grid.unwrap_or_default(),
             #[cfg(feature = "dml-tables")]
             tr: f_tr,
             #[cfg(feature = "extra-children")]
@@ -21019,7 +21409,7 @@ impl FromXml for CTCell3D {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"prstMaterial" => {
                     f_prst_material = val.parse().ok();
@@ -21049,11 +21439,13 @@ impl FromXml for CTCell3D {
                                 }
                             }
                             b"lightRig" => {
-                                f_light_rig =
-                                    Some(Box::new(CTLightRig::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CTLightRig::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_light_rig = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -21092,11 +21484,12 @@ impl FromXml for CTCell3D {
                                 }
                             }
                             b"lightRig" => {
-                                f_light_rig =
-                                    Some(Box::new(CTLightRig::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTLightRig::from_xml(reader, &e, true))? {
+                                    f_light_rig = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -21132,7 +21525,7 @@ impl FromXml for CTCell3D {
 
         Ok(Self {
             prst_material: f_prst_material,
-            bevel: f_bevel.ok_or_else(|| ParseError::MissingAttribute("bevel".to_string()))?,
+            bevel: f_bevel.unwrap_or_default(),
             light_rig: f_light_rig,
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
@@ -21336,7 +21729,7 @@ impl FromXml for CTTableStyleTextStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"b" => {
                     f_b = val.parse().ok();
@@ -21362,21 +21755,26 @@ impl FromXml for CTTableStyleTextStyle {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"font" | b"fontRef" => {
-                                f_themeable_font_styles = Some(Box::new(
-                                    EGThemeableFontStyles::from_xml(reader, &e, false)?,
-                                ));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGThemeableFontStyles::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_themeable_font_styles = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -21408,21 +21806,26 @@ impl FromXml for CTTableStyleTextStyle {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"font" | b"fontRef" => {
-                                f_themeable_font_styles = Some(Box::new(
-                                    EGThemeableFontStyles::from_xml(reader, &e, true)?,
-                                ));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGThemeableFontStyles::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_themeable_font_styles = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice =
-                                    Some(Box::new(EGColorChoice::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"extLst" => {
@@ -22082,7 +22485,7 @@ impl FromXml for CTTableStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"styleId" => {
                     f_style_id = Some(val.into_owned());
@@ -22393,10 +22796,8 @@ impl FromXml for CTTableStyle {
         }
 
         Ok(Self {
-            style_id: f_style_id
-                .ok_or_else(|| ParseError::MissingAttribute("styleId".to_string()))?,
-            style_name: f_style_name
-                .ok_or_else(|| ParseError::MissingAttribute("styleName".to_string()))?,
+            style_id: f_style_id.unwrap_or_default(),
+            style_name: f_style_name.unwrap_or_default(),
             tbl_bg: f_tbl_bg,
             whole_tbl: f_whole_tbl,
             band1_h: f_band1_h,
@@ -22437,7 +22838,7 @@ impl FromXml for CTTableStyleList {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"def" => {
                     f_def = Some(val.into_owned());
@@ -22515,7 +22916,7 @@ impl FromXml for CTTableStyleList {
         }
 
         Ok(Self {
-            def: f_def.ok_or_else(|| ParseError::MissingAttribute("def".to_string()))?,
+            def: f_def.unwrap_or_default(),
             tbl_style: f_tbl_style,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -22954,7 +23355,7 @@ impl FromXml for CTTextNormalAutofit {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"fontScale" => {
                     f_font_scale = Some(val.into_owned());
@@ -23144,7 +23545,7 @@ impl FromXml for CTTextBodyProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-text")]
                 b"rot" => {
@@ -23241,11 +23642,14 @@ impl FromXml for CTTextBodyProperties {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-text")]
                             b"prstTxWarp" => {
-                                f_prst_tx_warp =
-                                    Some(Box::new(CTPresetTextShape::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPresetTextShape::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_prst_tx_warp = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"noAutofit" | b"normAutofit" | b"spAutoFit" => {
@@ -23258,10 +23662,12 @@ impl FromXml for CTTextBodyProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sp3d" | b"flatTx" => {
@@ -23302,11 +23708,14 @@ impl FromXml for CTTextBodyProperties {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-text")]
                             b"prstTxWarp" => {
-                                f_prst_tx_warp =
-                                    Some(Box::new(CTPresetTextShape::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTPresetTextShape::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_prst_tx_warp = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"noAutofit" | b"normAutofit" | b"spAutoFit" => {
@@ -23319,10 +23728,12 @@ impl FromXml for CTTextBodyProperties {
                             }
                             #[cfg(feature = "dml-3d")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"sp3d" | b"flatTx" => {
@@ -23540,7 +23951,7 @@ impl FromXml for TextBody {
 
         Ok(Self {
             #[cfg(feature = "dml-text")]
-            body_pr: f_body_pr.ok_or_else(|| ParseError::MissingAttribute("bodyPr".to_string()))?,
+            body_pr: f_body_pr.unwrap_or_default(),
             #[cfg(feature = "dml-text")]
             lst_style: f_lst_style,
             #[cfg(feature = "dml-text")]
@@ -23642,7 +24053,7 @@ impl FromXml for TextBulletSizePercentElement {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -23677,7 +24088,7 @@ impl FromXml for TextBulletSizePercentElement {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -23696,7 +24107,7 @@ impl FromXml for CTTextBulletSizePoint {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -23731,7 +24142,7 @@ impl FromXml for CTTextBulletSizePoint {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -23829,7 +24240,7 @@ impl FromXml for CTTextAutonumberBullet {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"type" => {
                     f_type = val.parse().ok();
@@ -23867,7 +24278,7 @@ impl FromXml for CTTextAutonumberBullet {
         }
 
         Ok(Self {
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             start_at: f_start_at,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
@@ -23887,7 +24298,7 @@ impl FromXml for CTTextCharBullet {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"char" => {
                     f_char = Some(val.into_owned());
@@ -23922,7 +24333,7 @@ impl FromXml for CTTextCharBullet {
         }
 
         Ok(Self {
-            char: f_char.ok_or_else(|| ParseError::MissingAttribute("char".to_string()))?,
+            char: f_char.ok_or(ParseError::MissingAttribute("char"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -24007,7 +24418,7 @@ impl FromXml for TextFont {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-text")]
                 b"typeface" => {
@@ -24056,8 +24467,7 @@ impl FromXml for TextFont {
 
         Ok(Self {
             #[cfg(feature = "dml-text")]
-            typeface: f_typeface
-                .ok_or_else(|| ParseError::MissingAttribute("typeface".to_string()))?,
+            typeface: f_typeface.ok_or(ParseError::MissingAttribute("typeface"))?,
             #[cfg(feature = "dml-text")]
             panose: f_panose,
             #[cfg(feature = "dml-text")]
@@ -24335,7 +24745,7 @@ impl FromXml for TextCharacterProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-text")]
                 b"kumimoji" => {
@@ -24485,34 +24895,42 @@ impl FromXml for TextCharacterProperties {
                             }
                             #[cfg(feature = "dml-text")]
                             b"latin" => {
-                                f_latin = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_latin = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"ea" => {
-                                f_ea = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_ea = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"cs" => {
-                                f_cs = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_cs = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"sym" => {
-                                f_sym = Some(Box::new(TextFont::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, false))? {
+                                    f_sym = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
@@ -24624,34 +25042,42 @@ impl FromXml for TextCharacterProperties {
                             }
                             #[cfg(feature = "dml-text")]
                             b"latin" => {
-                                f_latin = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_latin = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"ea" => {
-                                f_ea = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_ea = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"cs" => {
-                                f_cs = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_cs = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
                             b"sym" => {
-                                f_sym = Some(Box::new(TextFont::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(TextFont::from_xml(reader, &e, true))? {
+                                    f_sym = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
@@ -24795,7 +25221,7 @@ impl FromXml for CTBoolean {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -24849,7 +25275,7 @@ impl FromXml for CTTextSpacingPercent {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = Some(val.into_owned());
@@ -24884,7 +25310,7 @@ impl FromXml for CTTextSpacingPercent {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -24903,7 +25329,7 @@ impl FromXml for CTTextSpacingPoint {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -24938,7 +25364,7 @@ impl FromXml for CTTextSpacingPoint {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -24958,7 +25384,7 @@ impl FromXml for CTTextTabStop {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"pos" => {
                     f_pos = Some(val.into_owned());
@@ -25193,21 +25619,25 @@ impl FromXml for CTTextSpacing {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"spcPct" => {
-                                f_spc_pct = Some(Box::new(CTTextSpacingPercent::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTTextSpacingPercent::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_spc_pct = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spcPts" => {
-                                f_spc_pts = Some(Box::new(CTTextSpacingPoint::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTTextSpacingPoint::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_spc_pts = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -25230,20 +25660,25 @@ impl FromXml for CTTextSpacing {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"spcPct" => {
-                                f_spc_pct = Some(Box::new(CTTextSpacingPercent::from_xml(
-                                    reader, &e, true,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTTextSpacingPercent::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_spc_pct = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spcPts" => {
-                                f_spc_pts =
-                                    Some(Box::new(CTTextSpacingPoint::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTTextSpacingPoint::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_spc_pts = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -25330,7 +25765,7 @@ impl FromXml for TextParagraphProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-text")]
                 b"marL" => {
@@ -25429,28 +25864,36 @@ impl FromXml for TextParagraphProperties {
                                 }
                             }
                             b"buSzTx" | b"buSzPct" | b"buSzPts" => {
-                                f_text_bullet_size =
-                                    Some(Box::new(EGTextBulletSize::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGTextBulletSize::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet_size = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"buFontTx" | b"buFont" => {
-                                f_text_bullet_typeface = Some(Box::new(
-                                    EGTextBulletTypeface::from_xml(reader, &e, false)?,
-                                ));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGTextBulletTypeface::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet_typeface = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"buNone" | b"buAutoNum" | b"buChar" | b"buBlip" => {
-                                f_text_bullet =
-                                    Some(Box::new(EGTextBullet::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGTextBullet::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
@@ -25537,28 +25980,35 @@ impl FromXml for TextParagraphProperties {
                                 }
                             }
                             b"buSzTx" | b"buSzPct" | b"buSzPts" => {
-                                f_text_bullet_size =
-                                    Some(Box::new(EGTextBulletSize::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGTextBulletSize::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet_size = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"buFontTx" | b"buFont" => {
-                                f_text_bullet_typeface = Some(Box::new(
-                                    EGTextBulletTypeface::from_xml(reader, &e, true)?,
-                                ));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGTextBulletTypeface::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet_typeface = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"buNone" | b"buAutoNum" | b"buChar" | b"buBlip" => {
-                                f_text_bullet =
-                                    Some(Box::new(EGTextBullet::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(EGTextBullet::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_text_bullet = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-text")]
@@ -25679,7 +26129,7 @@ impl FromXml for CTTextField {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"id" => {
                     f_id = Some(val.into_owned());
@@ -25796,7 +26246,7 @@ impl FromXml for CTTextField {
         }
 
         Ok(Self {
-            id: f_id.ok_or_else(|| ParseError::MissingAttribute("id".to_string()))?,
+            id: f_id.unwrap_or_default(),
             r#type: f_type,
             r_pr: f_r_pr,
             p_pr: f_p_pr,
@@ -25939,7 +26389,7 @@ impl FromXml for TextRun {
             #[cfg(feature = "dml-text")]
             r_pr: f_r_pr,
             #[cfg(feature = "dml-text")]
-            t: f_t.ok_or_else(|| ParseError::MissingAttribute("t".to_string()))?,
+            t: f_t.unwrap_or_default(),
             #[cfg(feature = "extra-children")]
             extra_children,
         })
@@ -25958,7 +26408,7 @@ impl FromXml for CTDouble {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -25993,7 +26443,7 @@ impl FromXml for CTDouble {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -26012,7 +26462,7 @@ impl FromXml for CTUnsignedInt {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"val" => {
                     f_value = val.parse().ok();
@@ -26047,7 +26497,7 @@ impl FromXml for CTUnsignedInt {
         }
 
         Ok(Self {
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -26067,7 +26517,7 @@ impl FromXml for ChartRelId {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"id" => {
@@ -26104,7 +26554,7 @@ impl FromXml for ChartRelId {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            id: f_id.ok_or_else(|| ParseError::MissingAttribute("id".to_string()))?,
+            id: f_id.ok_or(ParseError::MissingAttribute("id"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -26124,7 +26574,7 @@ impl FromXml for ChartExtension {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"uri" => {
@@ -26275,7 +26725,7 @@ impl FromXml for NumericValue {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"idx" => {
@@ -26361,11 +26811,11 @@ impl FromXml for NumericValue {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             format_code: f_format_code,
             #[cfg(feature = "dml-charts")]
-            v: f_v.ok_or_else(|| ParseError::MissingAttribute("v".to_string()))?,
+            v: f_v.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -26410,11 +26860,14 @@ impl FromXml for NumericData {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -26464,11 +26917,14 @@ impl FromXml for NumericData {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -26645,7 +27101,7 @@ impl FromXml for NumericReference {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            f: f_f.ok_or_else(|| ParseError::MissingAttribute("f".to_string()))?,
+            f: f_f.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             num_cache: f_num_cache,
             #[cfg(feature = "dml-charts")]
@@ -26785,7 +27241,7 @@ impl FromXml for StringValue {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"idx" => {
@@ -26867,9 +27323,9 @@ impl FromXml for StringValue {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            v: f_v.ok_or_else(|| ParseError::MissingAttribute("v".to_string()))?,
+            v: f_v.unwrap_or_default(),
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
             #[cfg(feature = "extra-children")]
@@ -26904,11 +27360,14 @@ impl FromXml for StringData {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -26950,11 +27409,14 @@ impl FromXml for StringData {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -27129,7 +27591,7 @@ impl FromXml for StringReference {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            f: f_f.ok_or_else(|| ParseError::MissingAttribute("f".to_string()))?,
+            f: f_f.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             str_cache: f_str_cache,
             #[cfg(feature = "dml-charts")]
@@ -27261,7 +27723,7 @@ impl FromXml for TextLanguageId {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -27298,7 +27760,7 @@ impl FromXml for TextLanguageId {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -27417,11 +27879,14 @@ impl FromXml for MultiLevelStrData {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -27463,11 +27928,14 @@ impl FromXml for MultiLevelStrData {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"ptCount" => {
-                                f_pt_count =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_pt_count = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -27642,7 +28110,7 @@ impl FromXml for MultiLevelStrRef {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            f: f_f.ok_or_else(|| ParseError::MissingAttribute("f".to_string()))?,
+            f: f_f.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             multi_lvl_str_cache: f_multi_lvl_str_cache,
             #[cfg(feature = "dml-charts")]
@@ -27949,7 +28417,7 @@ impl FromXml for LayoutTarget {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28006,7 +28474,7 @@ impl FromXml for LayoutMode {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28131,34 +28599,42 @@ impl FromXml for ManualLayout {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"x" => {
-                                f_x = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_x = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"y" => {
-                                f_y = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_y = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"w" => {
-                                f_width = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_width = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"h" => {
-                                f_height = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_height = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -28233,34 +28709,42 @@ impl FromXml for ManualLayout {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"x" => {
-                                f_x = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_x = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"y" => {
-                                f_y = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_y = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"w" => {
-                                f_width = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_width = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"h" => {
-                                f_height = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_height = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -28637,7 +29121,7 @@ impl FromXml for RotX {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28694,7 +29178,7 @@ impl FromXml for HPercent {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28751,7 +29235,7 @@ impl FromXml for RotY {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28808,7 +29292,7 @@ impl FromXml for DepthPercent {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -28865,7 +29349,7 @@ impl FromXml for Perspective {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29152,11 +29636,14 @@ impl FromXml for ChartSurface {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"thickness" => {
-                                f_thickness =
-                                    Some(Box::new(ChartThickness::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartThickness::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_thickness = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -29208,11 +29695,14 @@ impl FromXml for ChartSurface {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"thickness" => {
-                                f_thickness =
-                                    Some(Box::new(ChartThickness::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartThickness::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_thickness = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -29292,7 +29782,7 @@ impl FromXml for ChartThickness {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29329,7 +29819,7 @@ impl FromXml for ChartThickness {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -29568,7 +30058,7 @@ impl FromXml for GapAmount {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29625,7 +30115,7 @@ impl FromXml for OverlapAmount {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29682,7 +30172,7 @@ impl FromXml for BubbleScale {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29739,7 +30229,7 @@ impl FromXml for SizeRepresents {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29796,7 +30286,7 @@ impl FromXml for FirstSliceAngle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29853,7 +30343,7 @@ impl FromXml for HoleSize {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29910,7 +30400,7 @@ impl FromXml for SplitType {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -29976,10 +30466,14 @@ impl FromXml for CustomSplit {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"secondPiePt" => {
-                                f_second_pie_pt.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_second_pie_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -30003,10 +30497,14 @@ impl FromXml for CustomSplit {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"secondPiePt" => {
-                                f_second_pie_pt.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_second_pie_pt.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -30053,7 +30551,7 @@ impl FromXml for SecondPieSize {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -30112,7 +30610,7 @@ impl FromXml for ChartNumFmt {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"formatCode" => {
@@ -30153,8 +30651,7 @@ impl FromXml for ChartNumFmt {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            format_code: f_format_code
-                .ok_or_else(|| ParseError::MissingAttribute("formatCode".to_string()))?,
+            format_code: f_format_code.ok_or(ParseError::MissingAttribute("formatCode"))?,
             #[cfg(feature = "dml-charts")]
             source_linked: f_source_linked,
             #[cfg(feature = "extra-attrs")]
@@ -30176,7 +30673,7 @@ impl FromXml for LabelAlignment {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -30213,7 +30710,7 @@ impl FromXml for LabelAlignment {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -30233,7 +30730,7 @@ impl FromXml for DataLabelPosition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -30270,7 +30767,7 @@ impl FromXml for DataLabelPosition {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -30307,11 +30804,13 @@ impl FromXml for EGDLblShared {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -30330,11 +30829,14 @@ impl FromXml for EGDLblShared {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -30412,11 +30914,13 @@ impl FromXml for EGDLblShared {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -30435,11 +30939,14 @@ impl FromXml for EGDLblShared {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -30583,11 +31090,13 @@ impl FromXml for DchrtGroupDLbl {
                                 }
                             }
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -30606,11 +31115,14 @@ impl FromXml for DchrtGroupDLbl {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -30702,11 +31214,13 @@ impl FromXml for DchrtGroupDLbl {
                                 }
                             }
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -30725,11 +31239,14 @@ impl FromXml for DchrtGroupDLbl {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -30880,10 +31397,14 @@ impl FromXml for DataLabel {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -30913,11 +31434,13 @@ impl FromXml for DataLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -30939,11 +31462,14 @@ impl FromXml for DataLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31039,10 +31565,14 @@ impl FromXml for DataLabel {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31071,11 +31601,13 @@ impl FromXml for DataLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31097,11 +31629,14 @@ impl FromXml for DataLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31198,7 +31733,7 @@ impl FromXml for DataLabel {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
@@ -31267,11 +31802,13 @@ impl FromXml for DchrtGroupDLbls {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -31290,11 +31827,14 @@ impl FromXml for DchrtGroupDLbls {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -31388,11 +31928,13 @@ impl FromXml for DchrtGroupDLbls {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"spPr" => {
@@ -31411,11 +31953,14 @@ impl FromXml for DchrtGroupDLbls {
                                 }
                             }
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"showLegendKey" => {
@@ -31598,11 +32143,13 @@ impl FromXml for DataLabels {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31624,11 +32171,14 @@ impl FromXml for DataLabels {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31758,11 +32308,13 @@ impl FromXml for DataLabels {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31784,11 +32336,14 @@ impl FromXml for DataLabels {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dLblPos" => {
-                                f_d_lbl_pos =
-                                    Some(Box::new(DataLabelPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DataLabelPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_d_lbl_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -31953,7 +32508,7 @@ impl FromXml for ChartMarkerStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -31990,7 +32545,7 @@ impl FromXml for ChartMarkerStyle {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -32010,7 +32565,7 @@ impl FromXml for ChartMarkerSize {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -32082,11 +32637,14 @@ impl FromXml for ChartMarker {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"symbol" => {
-                                f_symbol =
-                                    Some(Box::new(ChartMarkerStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartMarkerStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_symbol = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32138,11 +32696,14 @@ impl FromXml for ChartMarker {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"symbol" => {
-                                f_symbol =
-                                    Some(Box::new(ChartMarkerStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartMarkerStyle::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_symbol = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32245,10 +32806,14 @@ impl FromXml for DataPoint {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32280,11 +32845,14 @@ impl FromXml for DataPoint {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"explosion" => {
-                                f_explosion =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_explosion = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32336,10 +32904,14 @@ impl FromXml for DataPoint {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32370,11 +32942,14 @@ impl FromXml for DataPoint {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"explosion" => {
-                                f_explosion =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_explosion = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32428,7 +33003,7 @@ impl FromXml for DataPoint {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             invert_if_negative: f_invert_if_negative,
             #[cfg(feature = "dml-charts")]
@@ -32462,7 +33037,7 @@ impl FromXml for TrendlineType {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -32519,7 +33094,7 @@ impl FromXml for TrendlineOrder {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -32576,7 +33151,7 @@ impl FromXml for TrendlinePeriod {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -32669,11 +33244,13 @@ impl FromXml for TrendlineLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32740,11 +33317,13 @@ impl FromXml for TrendlineLabel {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -32902,27 +33481,32 @@ impl FromXml for Trendline {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"forward" => {
-                                f_forward = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_forward = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"backward" => {
-                                f_backward = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_backward = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"intercept" => {
-                                f_intercept =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_intercept = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33026,26 +33610,32 @@ impl FromXml for Trendline {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"forward" => {
-                                f_forward = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_forward = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"backward" => {
-                                f_backward = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_backward = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"intercept" => {
-                                f_intercept = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_intercept = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33111,8 +33701,7 @@ impl FromXml for Trendline {
             #[cfg(feature = "dml-charts")]
             sp_pr: f_sp_pr,
             #[cfg(feature = "dml-charts")]
-            trendline_type: f_trendline_type
-                .ok_or_else(|| ParseError::MissingAttribute("trendlineType".to_string()))?,
+            trendline_type: f_trendline_type.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             order: f_order,
             #[cfg(feature = "dml-charts")]
@@ -33150,7 +33739,7 @@ impl FromXml for ErrorDirection {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -33187,7 +33776,7 @@ impl FromXml for ErrorDirection {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -33207,7 +33796,7 @@ impl FromXml for ErrorBarType {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -33264,7 +33853,7 @@ impl FromXml for ErrorValueType {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -33346,11 +33935,14 @@ impl FromXml for ErrorBars {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"errDir" => {
-                                f_err_dir =
-                                    Some(Box::new(ErrorDirection::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ErrorDirection::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_err_dir = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33400,10 +33992,12 @@ impl FromXml for ErrorBars {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"val" => {
-                                f_value = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_value = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33446,11 +34040,14 @@ impl FromXml for ErrorBars {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"errDir" => {
-                                f_err_dir =
-                                    Some(Box::new(ErrorDirection::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ErrorDirection::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_err_dir = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33500,10 +34097,12 @@ impl FromXml for ErrorBars {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"val" => {
-                                f_value = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_value = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -33550,11 +34149,9 @@ impl FromXml for ErrorBars {
             #[cfg(feature = "dml-charts")]
             err_dir: f_err_dir,
             #[cfg(feature = "dml-charts")]
-            err_bar_type: f_err_bar_type
-                .ok_or_else(|| ParseError::MissingAttribute("errBarType".to_string()))?,
+            err_bar_type: f_err_bar_type.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            err_val_type: f_err_val_type
-                .ok_or_else(|| ParseError::MissingAttribute("errValType".to_string()))?,
+            err_val_type: f_err_val_type.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             no_end_cap: f_no_end_cap,
             #[cfg(feature = "dml-charts")]
@@ -33837,18 +34434,25 @@ impl FromXml for EGSerShared {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"tx" => {
@@ -33886,18 +34490,25 @@ impl FromXml for EGSerShared {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"tx" => {
@@ -33938,8 +34549,8 @@ impl FromXml for EGSerShared {
         }
 
         Ok(Self {
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
+            order: f_order.unwrap_or_default(),
             tx: f_tx,
             sp_pr: f_sp_pr,
             #[cfg(feature = "extra-children")]
@@ -33994,19 +34605,26 @@ impl FromXml for LineSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34125,19 +34743,26 @@ impl FromXml for LineSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34255,9 +34880,9 @@ impl FromXml for LineSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -34332,19 +34957,26 @@ impl FromXml for ScatterSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34462,19 +35094,26 @@ impl FromXml for ScatterSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34593,9 +35232,9 @@ impl FromXml for ScatterSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -34664,19 +35303,26 @@ impl FromXml for RadarSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34770,19 +35416,26 @@ impl FromXml for RadarSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -34876,9 +35529,9 @@ impl FromXml for RadarSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -34949,19 +35602,26 @@ impl FromXml for BarSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35090,19 +35750,26 @@ impl FromXml for BarSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35230,9 +35897,9 @@ impl FromXml for BarSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -35307,19 +35974,26 @@ impl FromXml for AreaSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35429,19 +36103,26 @@ impl FromXml for AreaSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35552,9 +36233,9 @@ impl FromXml for AreaSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -35621,19 +36302,26 @@ impl FromXml for PieSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35655,11 +36343,14 @@ impl FromXml for PieSeries {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"explosion" => {
-                                f_explosion =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_explosion = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35727,19 +36418,26 @@ impl FromXml for PieSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35761,11 +36459,14 @@ impl FromXml for PieSeries {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"explosion" => {
-                                f_explosion =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_explosion = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -35834,9 +36535,9 @@ impl FromXml for PieSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -35907,19 +36608,26 @@ impl FromXml for BubbleSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -36047,19 +36755,26 @@ impl FromXml for BubbleSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -36189,9 +36904,9 @@ impl FromXml for BubbleSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -36256,19 +36971,26 @@ impl FromXml for SurfaceSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -36337,19 +37059,26 @@ impl FromXml for SurfaceSeries {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"order" => {
-                                f_order =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_order = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -36419,9 +37148,9 @@ impl FromXml for SurfaceSeries {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            order: f_order.ok_or_else(|| ParseError::MissingAttribute("order".to_string()))?,
+            order: f_order.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             tx: f_tx,
             #[cfg(feature = "dml-charts")]
@@ -36451,7 +37180,7 @@ impl FromXml for ChartGrouping {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -36724,8 +37453,7 @@ impl FromXml for EGLineChartShared {
         }
 
         Ok(Self {
-            grouping: f_grouping
-                .ok_or_else(|| ParseError::MissingAttribute("grouping".to_string()))?,
+            grouping: f_grouping.unwrap_or_default(),
             vary_colors: f_vary_colors,
             ser: f_ser,
             d_lbls: f_d_lbls,
@@ -36855,10 +37583,14 @@ impl FromXml for LineChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -36969,10 +37701,14 @@ impl FromXml for LineChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37008,8 +37744,7 @@ impl FromXml for LineChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            grouping: f_grouping
-                .ok_or_else(|| ParseError::MissingAttribute("grouping".to_string()))?,
+            grouping: f_grouping.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             vary_colors: f_vary_colors,
             #[cfg(feature = "dml-charts")]
@@ -37124,10 +37859,14 @@ impl FromXml for Line3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37213,10 +37952,14 @@ impl FromXml for Line3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37252,8 +37995,7 @@ impl FromXml for Line3DChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            grouping: f_grouping
-                .ok_or_else(|| ParseError::MissingAttribute("grouping".to_string()))?,
+            grouping: f_grouping.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             vary_colors: f_vary_colors,
             #[cfg(feature = "dml-charts")]
@@ -37351,10 +38093,14 @@ impl FromXml for StockChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37431,10 +38177,14 @@ impl FromXml for StockChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37502,7 +38252,7 @@ impl FromXml for ScatterStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -37612,10 +38362,14 @@ impl FromXml for ScatterChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37683,10 +38437,14 @@ impl FromXml for ScatterChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37722,8 +38480,7 @@ impl FromXml for ScatterChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            scatter_style: f_scatter_style
-                .ok_or_else(|| ParseError::MissingAttribute("scatterStyle".to_string()))?,
+            scatter_style: f_scatter_style.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             vary_colors: f_vary_colors,
             #[cfg(feature = "dml-charts")]
@@ -37753,7 +38510,7 @@ impl FromXml for RadarStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -37863,10 +38620,14 @@ impl FromXml for RadarChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37934,10 +38695,14 @@ impl FromXml for RadarChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -37973,8 +38738,7 @@ impl FromXml for RadarChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            radar_style: f_radar_style
-                .ok_or_else(|| ParseError::MissingAttribute("radarStyle".to_string()))?,
+            radar_style: f_radar_style.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             vary_colors: f_vary_colors,
             #[cfg(feature = "dml-charts")]
@@ -38004,7 +38768,7 @@ impl FromXml for BarGrouping {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -38061,7 +38825,7 @@ impl FromXml for BarDirection {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -38118,7 +38882,7 @@ impl FromXml for DiagramShape {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -38303,7 +39067,7 @@ impl FromXml for EGBarChartShared {
         }
 
         Ok(Self {
-            bar_dir: f_bar_dir.ok_or_else(|| ParseError::MissingAttribute("barDir".to_string()))?,
+            bar_dir: f_bar_dir.unwrap_or_default(),
             grouping: f_grouping,
             vary_colors: f_vary_colors,
             ser: f_ser,
@@ -38423,10 +39187,14 @@ impl FromXml for BarChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -38529,10 +39297,14 @@ impl FromXml for BarChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -38568,7 +39340,7 @@ impl FromXml for BarChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            bar_dir: f_bar_dir.ok_or_else(|| ParseError::MissingAttribute("barDir".to_string()))?,
+            bar_dir: f_bar_dir.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             grouping: f_grouping,
             #[cfg(feature = "dml-charts")]
@@ -38703,10 +39475,14 @@ impl FromXml for Bar3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -38809,10 +39585,14 @@ impl FromXml for Bar3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -38848,7 +39628,7 @@ impl FromXml for Bar3DChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            bar_dir: f_bar_dir.ok_or_else(|| ParseError::MissingAttribute("barDir".to_string()))?,
+            bar_dir: f_bar_dir.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             grouping: f_grouping,
             #[cfg(feature = "dml-charts")]
@@ -39102,10 +39882,14 @@ impl FromXml for AreaChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -39182,10 +39966,14 @@ impl FromXml for AreaChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -39328,10 +40116,14 @@ impl FromXml for Area3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -39417,10 +40209,14 @@ impl FromXml for Area3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40124,7 +40920,7 @@ impl FromXml for OfPieType {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -40262,11 +41058,12 @@ impl FromXml for OfPieChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"splitPos" => {
-                                f_split_pos =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_split_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40378,10 +41175,12 @@ impl FromXml for OfPieChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"splitPos" => {
-                                f_split_pos = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_split_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40443,8 +41242,7 @@ impl FromXml for OfPieChart {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            of_pie_type: f_of_pie_type
-                .ok_or_else(|| ParseError::MissingAttribute("ofPieType".to_string()))?,
+            of_pie_type: f_of_pie_type.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             vary_colors: f_vary_colors,
             #[cfg(feature = "dml-charts")]
@@ -40570,10 +41368,14 @@ impl FromXml for BubbleChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40668,10 +41470,14 @@ impl FromXml for BubbleChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40754,10 +41560,14 @@ impl FromXml for BandFormat {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40790,10 +41600,14 @@ impl FromXml for BandFormat {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -40829,7 +41643,7 @@ impl FromXml for BandFormat {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             sp_pr: f_sp_pr,
             #[cfg(feature = "extra-children")]
@@ -41098,10 +41912,14 @@ impl FromXml for SurfaceChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -41161,10 +41979,14 @@ impl FromXml for SurfaceChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -41271,10 +42093,14 @@ impl FromXml for Surface3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -41334,10 +42160,14 @@ impl FromXml for Surface3DChart {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id.push(CTUnsignedInt::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -41401,7 +42231,7 @@ impl FromXml for AxisPosition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41438,7 +42268,7 @@ impl FromXml for AxisPosition {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41458,7 +42288,7 @@ impl FromXml for AxisCrosses {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41495,7 +42325,7 @@ impl FromXml for AxisCrosses {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41515,7 +42345,7 @@ impl FromXml for CrossBetween {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41552,7 +42382,7 @@ impl FromXml for CrossBetween {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41572,7 +42402,7 @@ impl FromXml for TickMark {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41629,7 +42459,7 @@ impl FromXml for TickLabelPosition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41686,7 +42516,7 @@ impl FromXml for AxisSkip {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41723,7 +42553,7 @@ impl FromXml for AxisSkip {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41743,7 +42573,7 @@ impl FromXml for TimeUnit {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41800,7 +42630,7 @@ impl FromXml for AxisUnit {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41837,7 +42667,7 @@ impl FromXml for AxisUnit {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41857,7 +42687,7 @@ impl FromXml for BuiltInUnit {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41914,7 +42744,7 @@ impl FromXml for ChartPictureFormat {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -41951,7 +42781,7 @@ impl FromXml for ChartPictureFormat {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -41971,7 +42801,7 @@ impl FromXml for PictureStackUnit {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -42008,7 +42838,7 @@ impl FromXml for PictureStackUnit {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -42072,21 +42902,26 @@ impl FromXml for PictureOptions {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pictureFormat" => {
-                                f_picture_format = Some(Box::new(ChartPictureFormat::from_xml(
-                                    reader, &e, false,
-                                )?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartPictureFormat::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_picture_format = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pictureStackUnit" => {
-                                f_picture_stack_unit =
-                                    Some(Box::new(PictureStackUnit::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PictureStackUnit::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_picture_stack_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -42137,20 +42972,26 @@ impl FromXml for PictureOptions {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pictureFormat" => {
-                                f_picture_format =
-                                    Some(Box::new(ChartPictureFormat::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartPictureFormat::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_picture_format = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pictureStackUnit" => {
-                                f_picture_stack_unit =
-                                    Some(Box::new(PictureStackUnit::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(PictureStackUnit::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_picture_stack_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -42369,11 +43210,12 @@ impl FromXml for DisplayUnits {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"custUnit" => {
-                                f_cust_unit =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_cust_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42425,10 +43267,12 @@ impl FromXml for DisplayUnits {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"custUnit" => {
-                                f_cust_unit = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_cust_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42508,7 +43352,7 @@ impl FromXml for AxisOrientation {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -42565,7 +43409,7 @@ impl FromXml for LogBase {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -42602,7 +43446,7 @@ impl FromXml for LogBase {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -42639,10 +43483,12 @@ impl FromXml for AxisScaling {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"logBase" => {
-                                f_log_base = Some(Box::new(LogBase::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(LogBase::from_xml(reader, &e, false))? {
+                                    f_log_base = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42656,18 +43502,22 @@ impl FromXml for AxisScaling {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"max" => {
-                                f_max = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_max = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"min" => {
-                                f_min = Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_min = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42701,10 +43551,12 @@ impl FromXml for AxisScaling {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"logBase" => {
-                                f_log_base = Some(Box::new(LogBase::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(LogBase::from_xml(reader, &e, true))? {
+                                    f_log_base = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42718,18 +43570,22 @@ impl FromXml for AxisScaling {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"max" => {
-                                f_max = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_max = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"min" => {
-                                f_min = Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_min = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -42793,7 +43649,7 @@ impl FromXml for LabelOffset {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -42872,11 +43728,14 @@ impl FromXml for EGAxShared {
                     Event::Start(e) => {
                         match e.local_name().as_ref() {
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"scaling" => {
@@ -42895,11 +43754,14 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AxisPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"majorGridlines" => {
@@ -42926,11 +43788,13 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"majorTickMark" => {
@@ -42973,27 +43837,33 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -43016,11 +43886,14 @@ impl FromXml for EGAxShared {
                     Event::Empty(e) => {
                         match e.local_name().as_ref() {
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"scaling" => {
@@ -43039,11 +43912,13 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"majorGridlines" => {
@@ -43070,11 +43945,13 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"majorTickMark" => {
@@ -43117,27 +43994,33 @@ impl FromXml for EGAxShared {
                                 }
                             }
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -43163,11 +44046,10 @@ impl FromXml for EGAxShared {
         }
 
         Ok(Self {
-            ax_id: f_ax_id.ok_or_else(|| ParseError::MissingAttribute("axId".to_string()))?,
-            scaling: f_scaling
-                .ok_or_else(|| ParseError::MissingAttribute("scaling".to_string()))?,
+            ax_id: f_ax_id.unwrap_or_default(),
+            scaling: f_scaling.unwrap_or_default(),
             delete: f_delete,
-            ax_pos: f_ax_pos.ok_or_else(|| ParseError::MissingAttribute("axPos".to_string()))?,
+            ax_pos: f_ax_pos.ok_or(ParseError::MissingAttribute("axPos"))?,
             major_gridlines: f_major_gridlines,
             minor_gridlines: f_minor_gridlines,
             title: f_title,
@@ -43177,8 +44059,7 @@ impl FromXml for EGAxShared {
             tick_lbl_pos: f_tick_lbl_pos,
             sp_pr: f_sp_pr,
             tx_pr: f_tx_pr,
-            cross_ax: f_cross_ax
-                .ok_or_else(|| ParseError::MissingAttribute("crossAx".to_string()))?,
+            cross_ax: f_cross_ax.unwrap_or_default(),
             crosses: f_crosses,
             crosses_at: f_crosses_at,
             #[cfg(feature = "extra-children")]
@@ -43253,11 +44134,14 @@ impl FromXml for CategoryAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43279,11 +44163,14 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AxisPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43314,11 +44201,13 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43367,29 +44256,35 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43402,11 +44297,14 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"lblAlgn" => {
-                                f_lbl_algn =
-                                    Some(Box::new(LabelAlignment::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LabelAlignment::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_lbl_algn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43420,20 +44318,22 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickLblSkip" => {
-                                f_tick_lbl_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, false))? {
+                                    f_tick_lbl_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickMarkSkip" => {
-                                f_tick_mark_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, false))? {
+                                    f_tick_mark_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43476,11 +44376,14 @@ impl FromXml for CategoryAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43502,11 +44405,13 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43537,11 +44442,13 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43590,29 +44497,35 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43625,11 +44538,14 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"lblAlgn" => {
-                                f_lbl_algn =
-                                    Some(Box::new(LabelAlignment::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LabelAlignment::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_lbl_algn = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43643,20 +44559,22 @@ impl FromXml for CategoryAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickLblSkip" => {
-                                f_tick_lbl_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, true))? {
+                                    f_tick_lbl_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickMarkSkip" => {
-                                f_tick_mark_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, true))? {
+                                    f_tick_mark_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43701,14 +44619,13 @@ impl FromXml for CategoryAxis {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            ax_id: f_ax_id.ok_or_else(|| ParseError::MissingAttribute("axId".to_string()))?,
+            ax_id: f_ax_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            scaling: f_scaling
-                .ok_or_else(|| ParseError::MissingAttribute("scaling".to_string()))?,
+            scaling: f_scaling.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
-            ax_pos: f_ax_pos.ok_or_else(|| ParseError::MissingAttribute("axPos".to_string()))?,
+            ax_pos: f_ax_pos.ok_or(ParseError::MissingAttribute("axPos"))?,
             #[cfg(feature = "dml-charts")]
             major_gridlines: f_major_gridlines,
             #[cfg(feature = "dml-charts")]
@@ -43728,8 +44645,7 @@ impl FromXml for CategoryAxis {
             #[cfg(feature = "dml-charts")]
             tx_pr: f_tx_pr,
             #[cfg(feature = "dml-charts")]
-            cross_ax: f_cross_ax
-                .ok_or_else(|| ParseError::MissingAttribute("crossAx".to_string()))?,
+            cross_ax: f_cross_ax.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             crosses: f_crosses,
             #[cfg(feature = "dml-charts")]
@@ -43822,11 +44738,14 @@ impl FromXml for DateAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43848,11 +44767,14 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AxisPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43883,11 +44805,13 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43936,29 +44860,35 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -43989,11 +44919,12 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"majorUnit" => {
-                                f_major_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, false))? {
+                                    f_major_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44007,11 +44938,12 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"minorUnit" => {
-                                f_minor_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, false))? {
+                                    f_minor_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44054,11 +44986,14 @@ impl FromXml for DateAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44080,11 +45015,13 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44115,11 +45052,13 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44168,29 +45107,35 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44221,11 +45166,12 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"majorUnit" => {
-                                f_major_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, true))? {
+                                    f_major_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44239,11 +45185,12 @@ impl FromXml for DateAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"minorUnit" => {
-                                f_minor_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, true))? {
+                                    f_minor_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44288,14 +45235,13 @@ impl FromXml for DateAxis {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            ax_id: f_ax_id.ok_or_else(|| ParseError::MissingAttribute("axId".to_string()))?,
+            ax_id: f_ax_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            scaling: f_scaling
-                .ok_or_else(|| ParseError::MissingAttribute("scaling".to_string()))?,
+            scaling: f_scaling.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
-            ax_pos: f_ax_pos.ok_or_else(|| ParseError::MissingAttribute("axPos".to_string()))?,
+            ax_pos: f_ax_pos.ok_or(ParseError::MissingAttribute("axPos"))?,
             #[cfg(feature = "dml-charts")]
             major_gridlines: f_major_gridlines,
             #[cfg(feature = "dml-charts")]
@@ -44315,8 +45261,7 @@ impl FromXml for DateAxis {
             #[cfg(feature = "dml-charts")]
             tx_pr: f_tx_pr,
             #[cfg(feature = "dml-charts")]
-            cross_ax: f_cross_ax
-                .ok_or_else(|| ParseError::MissingAttribute("crossAx".to_string()))?,
+            cross_ax: f_cross_ax.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             crosses: f_crosses,
             #[cfg(feature = "dml-charts")]
@@ -44401,11 +45346,14 @@ impl FromXml for SeriesAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44427,11 +45375,14 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AxisPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44462,11 +45413,13 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44515,47 +45468,55 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickLblSkip" => {
-                                f_tick_lbl_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, false))? {
+                                    f_tick_lbl_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickMarkSkip" => {
-                                f_tick_mark_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, false))? {
+                                    f_tick_mark_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44589,11 +45550,14 @@ impl FromXml for SeriesAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44615,11 +45579,13 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44650,11 +45616,13 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44703,47 +45671,55 @@ impl FromXml for SeriesAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickLblSkip" => {
-                                f_tick_lbl_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, true))? {
+                                    f_tick_lbl_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"tickMarkSkip" => {
-                                f_tick_mark_skip =
-                                    Some(Box::new(AxisSkip::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisSkip::from_xml(reader, &e, true))? {
+                                    f_tick_mark_skip = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44779,14 +45755,13 @@ impl FromXml for SeriesAxis {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            ax_id: f_ax_id.ok_or_else(|| ParseError::MissingAttribute("axId".to_string()))?,
+            ax_id: f_ax_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            scaling: f_scaling
-                .ok_or_else(|| ParseError::MissingAttribute("scaling".to_string()))?,
+            scaling: f_scaling.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
-            ax_pos: f_ax_pos.ok_or_else(|| ParseError::MissingAttribute("axPos".to_string()))?,
+            ax_pos: f_ax_pos.ok_or(ParseError::MissingAttribute("axPos"))?,
             #[cfg(feature = "dml-charts")]
             major_gridlines: f_major_gridlines,
             #[cfg(feature = "dml-charts")]
@@ -44806,8 +45781,7 @@ impl FromXml for SeriesAxis {
             #[cfg(feature = "dml-charts")]
             tx_pr: f_tx_pr,
             #[cfg(feature = "dml-charts")]
-            cross_ax: f_cross_ax
-                .ok_or_else(|| ParseError::MissingAttribute("crossAx".to_string()))?,
+            cross_ax: f_cross_ax.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             crosses: f_crosses,
             #[cfg(feature = "dml-charts")]
@@ -44886,11 +45860,14 @@ impl FromXml for ValueAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44912,11 +45889,14 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AxisPosition::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -44947,11 +45927,13 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45000,56 +45982,67 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, false))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossBetween" => {
-                                f_cross_between =
-                                    Some(Box::new(CrossBetween::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CrossBetween::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_between = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"majorUnit" => {
-                                f_major_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, false))? {
+                                    f_major_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"minorUnit" => {
-                                f_minor_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, false))? {
+                                    f_minor_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45092,11 +46085,14 @@ impl FromXml for ValueAxis {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"axId" => {
-                                f_ax_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45118,11 +46114,13 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"axPos" => {
-                                f_ax_pos =
-                                    Some(Box::new(AxisPosition::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisPosition::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_ax_pos = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45153,11 +46151,13 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"numFmt" => {
-                                f_num_fmt =
-                                    Some(Box::new(ChartNumFmt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartNumFmt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_num_fmt = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45206,56 +46206,66 @@ impl FromXml for ValueAxis {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossAx" => {
-                                f_cross_ax =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_ax = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crosses" => {
-                                f_crosses =
-                                    Some(Box::new(AxisCrosses::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(AxisCrosses::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_crosses = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossesAt" => {
-                                f_crosses_at =
-                                    Some(Box::new(CTDouble::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTDouble::from_xml(reader, &e, true))? {
+                                    f_crosses_at = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"crossBetween" => {
-                                f_cross_between =
-                                    Some(Box::new(CrossBetween::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CrossBetween::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cross_between = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"majorUnit" => {
-                                f_major_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, true))? {
+                                    f_major_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"minorUnit" => {
-                                f_minor_unit =
-                                    Some(Box::new(AxisUnit::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(AxisUnit::from_xml(reader, &e, true))? {
+                                    f_minor_unit = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45300,14 +46310,13 @@ impl FromXml for ValueAxis {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            ax_id: f_ax_id.ok_or_else(|| ParseError::MissingAttribute("axId".to_string()))?,
+            ax_id: f_ax_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            scaling: f_scaling
-                .ok_or_else(|| ParseError::MissingAttribute("scaling".to_string()))?,
+            scaling: f_scaling.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
-            ax_pos: f_ax_pos.ok_or_else(|| ParseError::MissingAttribute("axPos".to_string()))?,
+            ax_pos: f_ax_pos.ok_or(ParseError::MissingAttribute("axPos"))?,
             #[cfg(feature = "dml-charts")]
             major_gridlines: f_major_gridlines,
             #[cfg(feature = "dml-charts")]
@@ -45327,8 +46336,7 @@ impl FromXml for ValueAxis {
             #[cfg(feature = "dml-charts")]
             tx_pr: f_tx_pr,
             #[cfg(feature = "dml-charts")]
-            cross_ax: f_cross_ax
-                .ok_or_else(|| ParseError::MissingAttribute("crossAx".to_string()))?,
+            cross_ax: f_cross_ax.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             crosses: f_crosses,
             #[cfg(feature = "dml-charts")]
@@ -45555,34 +46563,45 @@ impl FromXml for PlotArea {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"valAx" => {
-                                f_val_ax.push(ValueAxis::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ValueAxis::from_xml(reader, &e, false))? {
+                                    f_val_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"catAx" => {
-                                f_cat_ax.push(CategoryAxis::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CategoryAxis::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cat_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dateAx" => {
-                                f_date_ax.push(DateAxis::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(DateAxis::from_xml(reader, &e, false))? {
+                                    f_date_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"serAx" => {
-                                f_ser_ax.push(SeriesAxis::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(SeriesAxis::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_ser_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45770,34 +46789,43 @@ impl FromXml for PlotArea {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"valAx" => {
-                                f_val_ax.push(ValueAxis::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ValueAxis::from_xml(reader, &e, true))? {
+                                    f_val_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"catAx" => {
-                                f_cat_ax.push(CategoryAxis::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(CategoryAxis::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cat_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"dateAx" => {
-                                f_date_ax.push(DateAxis::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(DateAxis::from_xml(reader, &e, true))? {
+                                    f_date_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"serAx" => {
-                                f_ser_ax.push(SeriesAxis::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(SeriesAxis::from_xml(reader, &e, true))? {
+                                    f_ser_ax.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -45935,10 +46963,14 @@ impl FromXml for PivotFormat {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -46006,10 +47038,14 @@ impl FromXml for PivotFormat {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -46078,7 +47114,7 @@ impl FromXml for PivotFormat {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             sp_pr: f_sp_pr,
             #[cfg(feature = "dml-charts")]
@@ -46194,7 +47230,7 @@ impl FromXml for LegendPosition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -46348,10 +47384,14 @@ impl FromXml for LegendEntry {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -46401,10 +47441,14 @@ impl FromXml for LegendEntry {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-charts")]
                             b"idx" => {
-                                f_idx = Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_idx = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -46456,7 +47500,7 @@ impl FromXml for LegendEntry {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             delete: f_delete,
             #[cfg(feature = "dml-charts")]
@@ -46696,7 +47740,7 @@ impl FromXml for DisplayBlanksAs {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -47068,8 +48112,7 @@ impl FromXml for Chart {
             #[cfg(feature = "dml-charts")]
             back_wall: f_back_wall,
             #[cfg(feature = "dml-charts")]
-            plot_area: f_plot_area
-                .ok_or_else(|| ParseError::MissingAttribute("plotArea".to_string()))?,
+            plot_area: f_plot_area.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             legend: f_legend,
             #[cfg(feature = "dml-charts")]
@@ -47099,7 +48142,7 @@ impl FromXml for ChartStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"val" => {
@@ -47136,7 +48179,7 @@ impl FromXml for ChartStyle {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -47177,11 +48220,14 @@ impl FromXml for PivotSource {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"fmtId" => {
-                                f_fmt_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_fmt_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -47221,11 +48267,14 @@ impl FromXml for PivotSource {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"fmtId" => {
-                                f_fmt_id =
-                                    Some(Box::new(CTUnsignedInt::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTUnsignedInt::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_fmt_id = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -47260,9 +48309,9 @@ impl FromXml for PivotSource {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            name: f_name.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
-            fmt_id: f_fmt_id.ok_or_else(|| ParseError::MissingAttribute("fmtId".to_string()))?,
+            fmt_id: f_fmt_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-children")]
@@ -47478,7 +48527,7 @@ impl FromXml for ChartHeaderFooter {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"alignWithMargins" => {
@@ -47696,7 +48745,7 @@ impl FromXml for ChartPageMargins {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"l" => {
@@ -47753,18 +48802,17 @@ impl FromXml for ChartPageMargins {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            l: f_l.ok_or_else(|| ParseError::MissingAttribute("l".to_string()))?,
+            l: f_l.ok_or(ParseError::MissingAttribute("l"))?,
             #[cfg(feature = "dml-charts")]
-            relationship_id: f_relationship_id
-                .ok_or_else(|| ParseError::MissingAttribute("r".to_string()))?,
+            relationship_id: f_relationship_id.ok_or(ParseError::MissingAttribute("r"))?,
             #[cfg(feature = "dml-charts")]
-            t: f_t.ok_or_else(|| ParseError::MissingAttribute("t".to_string()))?,
+            t: f_t.ok_or(ParseError::MissingAttribute("t"))?,
             #[cfg(feature = "dml-charts")]
-            b: f_b.ok_or_else(|| ParseError::MissingAttribute("b".to_string()))?,
+            b: f_b.ok_or(ParseError::MissingAttribute("b"))?,
             #[cfg(feature = "dml-charts")]
-            header: f_header.ok_or_else(|| ParseError::MissingAttribute("header".to_string()))?,
+            header: f_header.ok_or(ParseError::MissingAttribute("header"))?,
             #[cfg(feature = "dml-charts")]
-            footer: f_footer.ok_or_else(|| ParseError::MissingAttribute("footer".to_string()))?,
+            footer: f_footer.ok_or(ParseError::MissingAttribute("footer"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -47790,7 +48838,7 @@ impl FromXml for ExternalData {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"id" => {
@@ -47874,7 +48922,7 @@ impl FromXml for ExternalData {
 
         Ok(Self {
             #[cfg(feature = "dml-charts")]
-            id: f_id.ok_or_else(|| ParseError::MissingAttribute("id".to_string()))?,
+            id: f_id.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             auto_update: f_auto_update,
             #[cfg(feature = "extra-attrs")]
@@ -47918,7 +48966,7 @@ impl FromXml for ChartPageSetup {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-charts")]
                 b"paperSize" => {
@@ -48059,11 +49107,14 @@ impl FromXml for PrintSettings {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pageMargins" => {
-                                f_page_margins =
-                                    Some(Box::new(ChartPageMargins::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartPageMargins::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_page_margins = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48077,11 +49128,13 @@ impl FromXml for PrintSettings {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"legacyDrawingHF" => {
-                                f_legacy_drawing_h_f =
-                                    Some(Box::new(ChartRelId::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartRelId::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_legacy_drawing_h_f = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48114,11 +49167,14 @@ impl FromXml for PrintSettings {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"pageMargins" => {
-                                f_page_margins =
-                                    Some(Box::new(ChartPageMargins::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ChartPageMargins::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_page_margins = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48132,11 +49188,12 @@ impl FromXml for PrintSettings {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"legacyDrawingHF" => {
-                                f_legacy_drawing_h_f =
-                                    Some(Box::new(ChartRelId::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ChartRelId::from_xml(reader, &e, true))? {
+                                    f_legacy_drawing_h_f = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48233,11 +49290,14 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"lang" => {
-                                f_lang =
-                                    Some(Box::new(TextLanguageId::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(TextLanguageId::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_lang = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48251,19 +49311,25 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"style" => {
-                                f_style = Some(Box::new(ChartStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"clrMapOvr" => {
-                                f_clr_map_ovr =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map_ovr = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48329,11 +49395,13 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"userShapes" => {
-                                f_user_shapes =
-                                    Some(Box::new(ChartRelId::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ChartRelId::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_user_shapes = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48375,11 +49443,14 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"lang" => {
-                                f_lang =
-                                    Some(Box::new(TextLanguageId::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(TextLanguageId::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_lang = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48393,19 +49464,24 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"style" => {
-                                f_style = Some(Box::new(ChartStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ChartStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
                             b"clrMapOvr" => {
-                                f_clr_map_ovr =
-                                    Some(Box::new(CTColorMapping::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(CTColorMapping::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_clr_map_ovr = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48471,11 +49547,12 @@ impl FromXml for ChartSpace {
                             }
                             #[cfg(feature = "dml-charts")]
                             b"userShapes" => {
-                                f_user_shapes =
-                                    Some(Box::new(ChartRelId::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ChartRelId::from_xml(reader, &e, true))? {
+                                    f_user_shapes = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-charts")]
@@ -48525,7 +49602,7 @@ impl FromXml for ChartSpace {
             #[cfg(feature = "dml-charts")]
             protection: f_protection,
             #[cfg(feature = "dml-charts")]
-            chart: f_chart.ok_or_else(|| ParseError::MissingAttribute("chart".to_string()))?,
+            chart: f_chart.unwrap_or_default(),
             #[cfg(feature = "dml-charts")]
             sp_pr: f_sp_pr,
             #[cfg(feature = "dml-charts")]
@@ -48559,7 +49636,7 @@ impl FromXml for ColorTransformName {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -48602,7 +49679,7 @@ impl FromXml for ColorTransformName {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -48624,7 +49701,7 @@ impl FromXml for ColorTransformDescription {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -48667,7 +49744,7 @@ impl FromXml for ColorTransformDescription {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -48689,7 +49766,7 @@ impl FromXml for DiagramColorCategory {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -48730,9 +49807,9 @@ impl FromXml for DiagramColorCategory {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
-            pri: f_pri.ok_or_else(|| ParseError::MissingAttribute("pri".to_string()))?,
+            pri: f_pri.ok_or(ParseError::MissingAttribute("pri"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -48761,10 +49838,14 @@ impl FromXml for DiagramColorCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramColorCategory::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramColorCategory::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48788,10 +49869,14 @@ impl FromXml for DiagramColorCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramColorCategory::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramColorCategory::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48846,7 +49931,7 @@ impl FromXml for DiagramColors {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"meth" => {
@@ -48876,10 +49961,14 @@ impl FromXml for DiagramColors {
                             #[cfg(feature = "dml-diagrams")]
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48904,10 +49993,14 @@ impl FromXml for DiagramColors {
                             #[cfg(feature = "dml-diagrams")]
                             b"scrgbClr" | b"srgbClr" | b"hslClr" | b"sysClr" | b"schemeClr"
                             | b"prstClr" => {
-                                f_color_choice.push(EGColorChoice::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(EGColorChoice::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_color_choice.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -48978,7 +50071,7 @@ impl FromXml for DiagramColorStyleLabel {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -49172,7 +50265,7 @@ impl FromXml for DiagramColorStyleLabel {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            name: f_name.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             fill_clr_lst: f_fill_clr_lst,
             #[cfg(feature = "dml-diagrams")]
@@ -49224,7 +50317,7 @@ impl FromXml for DiagramColorTransform {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -49253,19 +50346,26 @@ impl FromXml for DiagramColorTransform {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(ColorTransformName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(ColorTransformDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -49318,18 +50418,26 @@ impl FromXml for DiagramColorTransform {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(ColorTransformName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(ColorTransformDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -49435,7 +50543,7 @@ impl FromXml for DiagramColorTransformHeader {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -49468,19 +50576,26 @@ impl FromXml for DiagramColorTransformHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(ColorTransformName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(ColorTransformDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -49524,18 +50639,26 @@ impl FromXml for DiagramColorTransformHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(ColorTransformName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(ColorTransformDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(ColorTransformDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -49582,8 +50705,7 @@ impl FromXml for DiagramColorTransformHeader {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            unique_id: f_unique_id
-                .ok_or_else(|| ParseError::MissingAttribute("uniqueId".to_string()))?,
+            unique_id: f_unique_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             min_ver: f_min_ver,
             #[cfg(feature = "dml-diagrams")]
@@ -49722,7 +50844,7 @@ impl FromXml for DiagramPoint {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"modelId" => {
@@ -49870,8 +50992,7 @@ impl FromXml for DiagramPoint {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            model_id: f_model_id
-                .ok_or_else(|| ParseError::MissingAttribute("modelId".to_string()))?,
+            model_id: f_model_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             r#type: f_type,
             #[cfg(feature = "dml-diagrams")]
@@ -50013,7 +51134,7 @@ impl FromXml for DiagramConnection {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"modelId" => {
@@ -50131,19 +51252,17 @@ impl FromXml for DiagramConnection {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            model_id: f_model_id
-                .ok_or_else(|| ParseError::MissingAttribute("modelId".to_string()))?,
+            model_id: f_model_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             r#type: f_type,
             #[cfg(feature = "dml-diagrams")]
-            src_id: f_src_id.ok_or_else(|| ParseError::MissingAttribute("srcId".to_string()))?,
+            src_id: f_src_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
-            dest_id: f_dest_id.ok_or_else(|| ParseError::MissingAttribute("destId".to_string()))?,
+            dest_id: f_dest_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
-            src_ord: f_src_ord.ok_or_else(|| ParseError::MissingAttribute("srcOrd".to_string()))?,
+            src_ord: f_src_ord.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
-            dest_ord: f_dest_ord
-                .ok_or_else(|| ParseError::MissingAttribute("destOrd".to_string()))?,
+            dest_ord: f_dest_ord.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             par_trans_id: f_par_trans_id,
             #[cfg(feature = "dml-diagrams")]
@@ -50415,7 +51534,7 @@ impl FromXml for DataModel {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            pt_lst: f_pt_lst.ok_or_else(|| ParseError::MissingAttribute("ptLst".to_string()))?,
+            pt_lst: f_pt_lst.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             cxn_lst: f_cxn_lst,
             #[cfg(feature = "dml-diagrams")]
@@ -50447,7 +51566,7 @@ impl FromXml for DdgrmAGIteratorAttributes {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"axis" => {
                     f_axis = Some(val.into_owned());
@@ -50524,7 +51643,7 @@ impl FromXml for DdgrmAGConstraintAttributes {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"type" => {
                     f_type = val.parse().ok();
@@ -50568,7 +51687,7 @@ impl FromXml for DdgrmAGConstraintAttributes {
         }
 
         Ok(Self {
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             r#for: f_for,
             for_name: f_for_name,
             pt_type: f_pt_type,
@@ -50593,7 +51712,7 @@ impl FromXml for DdgrmAGConstraintRefAttributes {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 b"refType" => {
                     f_ref_type = val.parse().ok();
@@ -50686,7 +51805,7 @@ impl FromXml for LayoutConstraint {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -50812,7 +51931,7 @@ impl FromXml for LayoutConstraint {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
             r#for: f_for,
             #[cfg(feature = "dml-diagrams")]
@@ -50865,10 +51984,14 @@ impl FromXml for LayoutConstraints {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"constr" => {
-                                f_constr.push(LayoutConstraint::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutConstraint::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_constr.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -50892,10 +52015,14 @@ impl FromXml for LayoutConstraints {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"constr" => {
-                                f_constr.push(LayoutConstraint::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutConstraint::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_constr.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -50960,7 +52087,7 @@ impl FromXml for NumericRule {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -51070,7 +52197,7 @@ impl FromXml for NumericRule {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
             r#for: f_for,
             #[cfg(feature = "dml-diagrams")]
@@ -51115,10 +52242,13 @@ impl FromXml for LayoutRules {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"rule" => {
-                                f_rule.push(NumericRule::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(NumericRule::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_rule.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -51142,10 +52272,13 @@ impl FromXml for LayoutRules {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"rule" => {
-                                f_rule.push(NumericRule::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(NumericRule::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_rule.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -51208,7 +52341,7 @@ impl FromXml for PresentationOf {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"axis" => {
@@ -51350,7 +52483,7 @@ impl FromXml for LayoutAdjustment {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"idx" => {
@@ -51391,9 +52524,9 @@ impl FromXml for LayoutAdjustment {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            idx: f_idx.ok_or_else(|| ParseError::MissingAttribute("idx".to_string()))?,
+            idx: f_idx.ok_or(ParseError::MissingAttribute("idx"))?,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -51422,10 +52555,14 @@ impl FromXml for LayoutAdjustmentList {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"adj" => {
-                                f_adj.push(LayoutAdjustment::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAdjustment::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_adj.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -51449,10 +52586,14 @@ impl FromXml for LayoutAdjustmentList {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"adj" => {
-                                f_adj.push(LayoutAdjustment::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAdjustment::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_adj.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -51501,7 +52642,7 @@ impl FromXml for AlgorithmParameter {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -51542,9 +52683,9 @@ impl FromXml for AlgorithmParameter {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -51574,7 +52715,7 @@ impl FromXml for LayoutAlgorithm {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -51603,10 +52744,14 @@ impl FromXml for LayoutAlgorithm {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"param" => {
-                                f_param.push(AlgorithmParameter::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AlgorithmParameter::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_param.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -51640,10 +52785,14 @@ impl FromXml for LayoutAlgorithm {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"param" => {
-                                f_param.push(AlgorithmParameter::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(AlgorithmParameter::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_param.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -51680,7 +52829,7 @@ impl FromXml for LayoutAlgorithm {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
             rev: f_rev,
             #[cfg(feature = "dml-diagrams")]
@@ -51738,7 +52887,7 @@ impl FromXml for LayoutNode {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -51775,11 +52924,14 @@ impl FromXml for LayoutNode {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -51883,11 +53035,14 @@ impl FromXml for LayoutNode {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52077,7 +53232,7 @@ impl FromXml for LayoutForEach {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -52130,11 +53285,14 @@ impl FromXml for LayoutForEach {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52228,11 +53386,14 @@ impl FromXml for LayoutForEach {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52424,7 +53585,7 @@ impl FromXml for LayoutWhen {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -52489,11 +53650,14 @@ impl FromXml for LayoutWhen {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52587,11 +53751,14 @@ impl FromXml for LayoutWhen {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52701,13 +53868,13 @@ impl FromXml for LayoutWhen {
             #[cfg(feature = "dml-diagrams")]
             step: f_step,
             #[cfg(feature = "dml-diagrams")]
-            func: f_func.ok_or_else(|| ParseError::MissingAttribute("func".to_string()))?,
+            func: f_func.ok_or(ParseError::MissingAttribute("func"))?,
             #[cfg(feature = "dml-diagrams")]
             arg: f_arg,
             #[cfg(feature = "dml-diagrams")]
-            op: f_op.ok_or_else(|| ParseError::MissingAttribute("op".to_string()))?,
+            op: f_op.ok_or(ParseError::MissingAttribute("op"))?,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "dml-diagrams")]
             alg: f_alg,
             #[cfg(feature = "dml-diagrams")]
@@ -52769,7 +53936,7 @@ impl FromXml for LayoutOtherwise {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -52794,11 +53961,14 @@ impl FromXml for LayoutOtherwise {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -52892,11 +54062,14 @@ impl FromXml for LayoutOtherwise {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"alg" => {
-                                f_alg =
-                                    Some(Box::new(LayoutAlgorithm::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(LayoutAlgorithm::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_alg = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53040,7 +54213,7 @@ impl FromXml for LayoutChoose {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -53065,10 +54238,13 @@ impl FromXml for LayoutChoose {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"if" => {
-                                f_if.push(LayoutWhen::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(LayoutWhen::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_if.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53101,10 +54277,12 @@ impl FromXml for LayoutChoose {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"if" => {
-                                f_if.push(LayoutWhen::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(LayoutWhen::from_xml(reader, &e, true))? {
+                                    f_if.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53172,7 +54350,7 @@ impl FromXml for DiagramSampleData {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"useDef" => {
@@ -53282,7 +54460,7 @@ impl FromXml for DiagramCategory {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -53323,9 +54501,9 @@ impl FromXml for DiagramCategory {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
-            pri: f_pri.ok_or_else(|| ParseError::MissingAttribute("pri".to_string()))?,
+            pri: f_pri.ok_or(ParseError::MissingAttribute("pri"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -53354,10 +54532,14 @@ impl FromXml for DiagramCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramCategory::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramCategory::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -53381,10 +54563,14 @@ impl FromXml for DiagramCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramCategory::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramCategory::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -53433,7 +54619,7 @@ impl FromXml for DiagramName {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -53476,7 +54662,7 @@ impl FromXml for DiagramName {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -53498,7 +54684,7 @@ impl FromXml for DiagramDescription {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -53541,7 +54727,7 @@ impl FromXml for DiagramDescription {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -53585,7 +54771,7 @@ impl FromXml for DiagramDefinition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -53618,18 +54804,25 @@ impl FromXml for DiagramDefinition {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(DiagramName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(DiagramName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(DiagramDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53708,18 +54901,25 @@ impl FromXml for DiagramDefinition {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(DiagramName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(DiagramName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(DiagramDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53819,8 +55019,7 @@ impl FromXml for DiagramDefinition {
             #[cfg(feature = "dml-diagrams")]
             clr_data: f_clr_data,
             #[cfg(feature = "dml-diagrams")]
-            layout_node: f_layout_node
-                .ok_or_else(|| ParseError::MissingAttribute("layoutNode".to_string()))?,
+            layout_node: f_layout_node.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             ext_lst: f_ext_lst,
             #[cfg(feature = "extra-attrs")]
@@ -53862,7 +55061,7 @@ impl FromXml for DiagramDefinitionHeader {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -53899,18 +55098,25 @@ impl FromXml for DiagramDefinitionHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(DiagramName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(DiagramName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(DiagramDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -53953,18 +55159,25 @@ impl FromXml for DiagramDefinitionHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(DiagramName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(DiagramName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc.push(DiagramDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -54010,8 +55223,7 @@ impl FromXml for DiagramDefinitionHeader {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            unique_id: f_unique_id
-                .ok_or_else(|| ParseError::MissingAttribute("uniqueId".to_string()))?,
+            unique_id: f_unique_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             min_ver: f_min_ver,
             #[cfg(feature = "dml-diagrams")]
@@ -54141,7 +55353,7 @@ impl FromXml for DiagramRelationshipIds {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"dm" => {
@@ -54190,13 +55402,13 @@ impl FromXml for DiagramRelationshipIds {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            dm: f_dm.ok_or_else(|| ParseError::MissingAttribute("dm".to_string()))?,
+            dm: f_dm.ok_or(ParseError::MissingAttribute("dm"))?,
             #[cfg(feature = "dml-diagrams")]
-            lo: f_lo.ok_or_else(|| ParseError::MissingAttribute("lo".to_string()))?,
+            lo: f_lo.ok_or(ParseError::MissingAttribute("lo"))?,
             #[cfg(feature = "dml-diagrams")]
-            qs: f_qs.ok_or_else(|| ParseError::MissingAttribute("qs".to_string()))?,
+            qs: f_qs.ok_or(ParseError::MissingAttribute("qs"))?,
             #[cfg(feature = "dml-diagrams")]
-            cs: f_cs.ok_or_else(|| ParseError::MissingAttribute("cs".to_string()))?,
+            cs: f_cs.ok_or(ParseError::MissingAttribute("cs"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -54278,7 +55490,7 @@ impl FromXml for DiagramElementProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"presAssocID" => {
@@ -54421,10 +55633,13 @@ impl FromXml for DiagramElementProperties {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -54458,10 +55673,12 @@ impl FromXml for DiagramElementProperties {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -54568,7 +55785,7 @@ impl FromXml for OrgChartProperties {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54625,7 +55842,7 @@ impl FromXml for ChildMaximum {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54682,7 +55899,7 @@ impl FromXml for ChildPreference {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54739,7 +55956,7 @@ impl FromXml for BulletEnabled {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54796,7 +56013,7 @@ impl FromXml for LayoutDirection {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54853,7 +56070,7 @@ impl FromXml for HierarchyBranchStyle {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54910,7 +56127,7 @@ impl FromXml for AnimateOneByOne {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -54967,7 +56184,7 @@ impl FromXml for AnimateLevel {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -55024,7 +56241,7 @@ impl FromXml for ResizeHandles {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"val" => {
@@ -55350,7 +56567,7 @@ impl FromXml for StyleDefinitionName {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -55393,7 +56610,7 @@ impl FromXml for StyleDefinitionName {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -55415,7 +56632,7 @@ impl FromXml for StyleDefinitionDescription {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"lang" => {
@@ -55458,7 +56675,7 @@ impl FromXml for StyleDefinitionDescription {
             #[cfg(feature = "dml-diagrams")]
             lang: f_lang,
             #[cfg(feature = "dml-diagrams")]
-            value: f_value.ok_or_else(|| ParseError::MissingAttribute("val".to_string()))?,
+            value: f_value.ok_or(ParseError::MissingAttribute("val"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -55480,7 +56697,7 @@ impl FromXml for DiagramStyleCategory {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"type" => {
@@ -55521,9 +56738,9 @@ impl FromXml for DiagramStyleCategory {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            r#type: f_type.ok_or_else(|| ParseError::MissingAttribute("type".to_string()))?,
+            r#type: f_type.ok_or(ParseError::MissingAttribute("type"))?,
             #[cfg(feature = "dml-diagrams")]
-            pri: f_pri.ok_or_else(|| ParseError::MissingAttribute("pri".to_string()))?,
+            pri: f_pri.ok_or(ParseError::MissingAttribute("pri"))?,
             #[cfg(feature = "extra-attrs")]
             extra_attrs,
         })
@@ -55552,10 +56769,14 @@ impl FromXml for DiagramStyleCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramStyleCategory::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramStyleCategory::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -55579,10 +56800,14 @@ impl FromXml for DiagramStyleCategories {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"cat" => {
-                                f_cat.push(DiagramStyleCategory::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(DiagramStyleCategory::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_cat.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "extra-children")]
@@ -55729,7 +56954,7 @@ impl FromXml for DiagramStyleLabel {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"name" => {
@@ -55754,10 +56979,12 @@ impl FromXml for DiagramStyleLabel {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -55780,10 +57007,13 @@ impl FromXml for DiagramStyleLabel {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -55817,10 +57047,12 @@ impl FromXml for DiagramStyleLabel {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -55843,10 +57075,12 @@ impl FromXml for DiagramStyleLabel {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"style" => {
-                                f_style = Some(Box::new(ShapeStyle::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(ShapeStyle::from_xml(reader, &e, true))? {
+                                    f_style = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -55883,7 +57117,7 @@ impl FromXml for DiagramStyleLabel {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            name: f_name.ok_or_else(|| ParseError::MissingAttribute("name".to_string()))?,
+            name: f_name.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             scene3d: f_scene3d,
             #[cfg(feature = "dml-diagrams")]
@@ -55933,7 +57167,7 @@ impl FromXml for DiagramStyleDefinition {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -55962,19 +57196,26 @@ impl FromXml for DiagramStyleDefinition {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(StyleDefinitionName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(StyleDefinitionDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -55989,10 +57230,12 @@ impl FromXml for DiagramStyleDefinition {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, false)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, false))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -56034,19 +57277,26 @@ impl FromXml for DiagramStyleDefinition {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(StyleDefinitionName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(StyleDefinitionDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -56061,10 +57311,12 @@ impl FromXml for DiagramStyleDefinition {
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"scene3d" => {
-                                f_scene3d = Some(Box::new(CTScene3D::from_xml(reader, &e, true)?));
-                                #[cfg(feature = "extra-children")]
-                                {
-                                    child_idx += 1;
+                                if let Some(child) = kept(CTScene3D::from_xml(reader, &e, true))? {
+                                    f_scene3d = Some(Box::new(child));
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -56161,7 +57413,7 @@ impl FromXml for DiagramStyleDefinitionHeader {
 
         // Parse attributes
         for attr in start_tag.attributes().filter_map(|a| a.ok()) {
-            let val = String::from_utf8_lossy(&attr.value);
+            let val = attribute_text(&attr.value);
             match attr.key.local_name().as_ref() {
                 #[cfg(feature = "dml-diagrams")]
                 b"uniqueId" => {
@@ -56194,19 +57446,26 @@ impl FromXml for DiagramStyleDefinitionHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(StyleDefinitionName::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionName::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(StyleDefinitionDescription::from_xml(reader, &e, false)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionDescription::from_xml(reader, &e, false))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -56250,19 +57509,26 @@ impl FromXml for DiagramStyleDefinitionHeader {
                         match e.local_name().as_ref() {
                             #[cfg(feature = "dml-diagrams")]
                             b"title" => {
-                                f_title.push(StyleDefinitionName::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionName::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_title.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
                             b"desc" => {
-                                f_desc
-                                    .push(StyleDefinitionDescription::from_xml(reader, &e, true)?);
-                                #[cfg(feature = "extra-children")]
+                                if let Some(child) =
+                                    kept(StyleDefinitionDescription::from_xml(reader, &e, true))?
                                 {
-                                    child_idx += 1;
+                                    f_desc.push(child);
+                                    #[cfg(feature = "extra-children")]
+                                    {
+                                        child_idx += 1;
+                                    }
                                 }
                             }
                             #[cfg(feature = "dml-diagrams")]
@@ -56309,8 +57575,7 @@ impl FromXml for DiagramStyleDefinitionHeader {
 
         Ok(Self {
             #[cfg(feature = "dml-diagrams")]
-            unique_id: f_unique_id
-                .ok_or_else(|| ParseError::MissingAttribute("uniqueId".to_string()))?,
+            unique_id: f_unique_id.unwrap_or_default(),
             #[cfg(feature = "dml-diagrams")]
             min_ver: f_min_ver,
             #[cfg(feature = "dml-diagrams")]

@@ -11,39 +11,63 @@
 //! - Various parts (XML files, images, etc.)
 //! - Part-specific relationships in `*/_rels/*.rels`
 
+use crate::encoding::xml_in_utf8;
 use crate::error::{Error, Result};
+use crate::xml::{attribute, for_each_element};
+use quick_xml::escape::escape;
 use std::collections::HashMap;
 use std::io::{Read, Seek, Write};
 use zip::read::ZipArchive;
 use zip::write::ZipWriter;
 
+/// The name of the part with the content types of the others.
+const CONTENT_TYPES: &str = "[Content_Types].xml";
+
+/// What two names of one part have in common: they are compared without
+/// regard to the case of ASCII letters (ECMA-376 Part 2, part name
+/// equivalence), and the slash in front of a part name is not in the name of
+/// its ZIP entry.
+///
+/// A backslash is not allowed in a part name. Some programs write one between
+/// the folders, so it counts as a slash here.
+pub fn part_key(name: &str) -> String {
+    let name = name.strip_prefix(['/', '\\']).unwrap_or(name);
+    name.replace('\\', "/").to_ascii_lowercase()
+}
+
 /// An OPC package (ZIP-based container for OOXML files).
+///
+/// Parts are found by their [`part_key`]. The standard forbids a package with
+/// two names for one part. In such a package only the first is read.
 pub struct Package<R> {
     archive: ZipArchive<R>,
+    /// The entry of each part, by the key of its name.
+    parts: HashMap<String, usize>,
     content_types: ContentTypes,
 }
 
 impl<R: Read + Seek> Package<R> {
     /// Open an OPC package from a reader.
     pub fn open(reader: R) -> Result<Self> {
-        let mut archive = ZipArchive::new(reader)?;
+        let archive = ZipArchive::new(reader)?;
+        let mut parts = HashMap::with_capacity(archive.len());
+        for (index, name) in archive.file_names_raw().enumerate() {
+            // OPC stores part names as UTF-8, so a name that is not valid
+            // UTF-8 is not a part.
+            if let Ok(name) = std::str::from_utf8(name) {
+                parts.entry(part_key(name)).or_insert(index);
+            }
+        }
+        let mut package = Self {
+            archive,
+            parts,
+            content_types: ContentTypes::new(),
+        };
 
         // Parse [Content_Types].xml (required)
-        let content_types = Self::read_content_types(&mut archive)?;
-
-        Ok(Self {
-            archive,
-            content_types,
-        })
-    }
-
-    /// Read [Content_Types].xml from the archive.
-    fn read_content_types(archive: &mut ZipArchive<R>) -> Result<ContentTypes> {
-        let file = archive
-            .by_name("[Content_Types].xml")
-            .map_err(|_| Error::MissingPart("[Content_Types].xml".into()))?;
-
-        ContentTypes::parse(file)
+        let content_types = package.read_part(CONTENT_TYPES)?;
+        package.content_types = ContentTypes::parse(&content_types[..])?;
+        Ok(package)
     }
 
     /// Get the content types for this package.
@@ -53,29 +77,37 @@ impl<R: Read + Seek> Package<R> {
 
     /// Check if a part exists in the package.
     pub fn has_part(&self, path: &str) -> bool {
-        self.archive
-            .file_names()
-            .any(|name| name.is_ok_and(|name| name == path))
+        self.parts.contains_key(&part_key(path))
     }
 
-    /// List all parts in the package.
+    /// List all parts in the package, by the names that the archive has for
+    /// them.
     pub fn parts(&self) -> impl Iterator<Item = &str> {
-        // OPC stores part names as UTF-8, so a name that is not valid
-        // UTF-8 is not a part.
         self.archive
             .file_names_raw()
-            .filter_map(|name| std::str::from_utf8(name).ok())
+            .enumerate()
+            .filter_map(|(index, name)| Some((index, std::str::from_utf8(name).ok()?)))
+            .filter(|(index, name)| self.parts.get(&part_key(name)) == Some(index))
+            .map(|(_, name)| name)
     }
 
-    /// Read a part's contents as bytes.
-    pub fn read_part(&mut self, path: &str) -> Result<Vec<u8>> {
-        let mut file = self
-            .archive
-            .by_name(path)
-            .map_err(|_| Error::MissingPart(path.into()))?;
+    /// A part's contents as a stream, for a caller that will not take a part
+    /// of any size. They are as the package has them ([`xml_in_utf8`]).
+    pub fn open_part(&mut self, path: &str) -> Result<impl Read + '_> {
+        let entry = self.parts.get(&part_key(path)).copied();
+        entry
+            .and_then(|entry| self.archive.by_index(entry).ok())
+            .ok_or_else(|| Error::MissingPart(path.into()))
+    }
 
+    /// Read a part's contents as bytes, those of XML in UTF-8 ([`xml_in_utf8`]).
+    pub fn read_part(&mut self, path: &str) -> Result<Vec<u8>> {
+        self.read_part_as_stored(path).map(xml_in_utf8)
+    }
+
+    fn read_part_as_stored(&mut self, path: &str) -> Result<Vec<u8>> {
         let mut contents = Vec::new();
-        file.read_to_end(&mut contents)?;
+        self.open_part(path)?.read_to_end(&mut contents)?;
         Ok(contents)
     }
 
@@ -118,7 +150,7 @@ impl<R: Read + Seek> Package<R> {
         // Collect part names and their content types (excluding [Content_Types].xml)
         let parts_info: Vec<(String, String)> = self
             .parts()
-            .filter(|name| *name != "[Content_Types].xml")
+            .filter(|name| part_key(name) != part_key(CONTENT_TYPES))
             .map(|name| {
                 let ct = self
                     .content_types
@@ -129,12 +161,17 @@ impl<R: Read + Seek> Package<R> {
             })
             .collect();
 
+        let replacements: HashMap<String, &[u8]> = replacements
+            .iter()
+            .map(|(name, bytes)| (part_key(name), *bytes))
+            .collect();
+
         // Copy each part, using replacement bytes when provided
         for (name, ct) in &parts_info {
-            let data = if let Some(replacement) = replacements.get(name.as_str()) {
+            let data = if let Some(replacement) = replacements.get(&part_key(name)) {
                 replacement.to_vec()
             } else {
-                self.read_part(name)?
+                self.read_part_as_stored(name)?
             };
             writer.add_part(name, ct, &data)?;
         }
@@ -207,13 +244,15 @@ impl<W: Write + Seek> PackageWriter<W> {
 
 /// Content type mappings for package parts.
 ///
-/// Maps file extensions and specific part names to MIME types.
+/// Maps file extensions and specific part names to MIME types. Both are
+/// compared without regard to the case of ASCII letters.
 #[derive(Debug, Clone, Default)]
 pub struct ContentTypes {
     /// Default mappings by extension (e.g., "xml" -> "application/xml").
     defaults: HashMap<String, String>,
-    /// Override mappings for specific parts (e.g., "/word/document.xml" -> "...").
-    overrides: HashMap<String, String>,
+    /// Override mappings for specific parts (e.g., "word/document.xml" -> "..."),
+    /// by the [`part_key`] of the name: the name as it is written, and the type.
+    overrides: HashMap<String, (String, String)>,
 }
 
 impl ContentTypes {
@@ -224,72 +263,23 @@ impl ContentTypes {
 
     /// Parse content types from XML.
     pub fn parse<R: Read>(reader: R) -> Result<Self> {
-        use quick_xml::Reader;
-        use quick_xml::events::Event;
-
-        let mut xml = Reader::from_reader(std::io::BufReader::new(reader));
-        xml.config_mut().trim_text(true);
-
         let mut content_types = Self::new();
-        let mut buf = Vec::new();
-
-        loop {
-            match xml.read_event_into(&mut buf) {
-                Ok(Event::Empty(e)) => {
-                    let name = e.name();
-                    if name.as_ref() == b"Default" {
-                        let mut extension = None;
-                        let mut content_type = None;
-
-                        for attr in e.attributes().filter_map(|a| a.ok()) {
-                            match attr.key.as_ref() {
-                                b"Extension" => {
-                                    extension =
-                                        Some(String::from_utf8_lossy(&attr.value).into_owned());
-                                }
-                                b"ContentType" => {
-                                    content_type =
-                                        Some(String::from_utf8_lossy(&attr.value).into_owned());
-                                }
-                                _ => {}
-                            }
-                        }
-
-                        if let (Some(ext), Some(ct)) = (extension, content_type) {
-                            content_types.defaults.insert(ext, ct);
-                        }
-                    } else if name.as_ref() == b"Override" {
-                        let mut part_name = None;
-                        let mut content_type = None;
-
-                        for attr in e.attributes().filter_map(|a| a.ok()) {
-                            match attr.key.as_ref() {
-                                b"PartName" => {
-                                    part_name =
-                                        Some(String::from_utf8_lossy(&attr.value).into_owned());
-                                }
-                                b"ContentType" => {
-                                    content_type =
-                                        Some(String::from_utf8_lossy(&attr.value).into_owned());
-                                }
-                                _ => {}
-                            }
-                        }
-
-                        if let (Some(pn), Some(ct)) = (part_name, content_type) {
-                            // Normalize path (remove leading /)
-                            let normalized = pn.strip_prefix('/').unwrap_or(&pn);
-                            content_types.overrides.insert(normalized.to_string(), ct);
-                        }
+        for_each_element(reader, |element| {
+            let content_type = attribute(element, b"ContentType");
+            match element.local_name().as_ref() {
+                b"Default" => {
+                    if let Some((ext, ct)) = attribute(element, b"Extension").zip(content_type) {
+                        content_types.add_default(&ext, &ct);
                     }
                 }
-                Ok(Event::Eof) => break,
-                Err(e) => return Err(Error::Xml(e)),
+                b"Override" => {
+                    if let Some((part, ct)) = attribute(element, b"PartName").zip(content_type) {
+                        content_types.add_override(&part, &ct);
+                    }
+                }
                 _ => {}
             }
-            buf.clear();
-        }
-
+        })?;
         Ok(content_types)
     }
 
@@ -304,20 +294,16 @@ impl ContentTypes {
         for (ext, ct) in &self.defaults {
             xml.push_str(&format!(
                 r#"<Default Extension="{}" ContentType="{}"/>"#,
-                ext, ct
+                escape(ext),
+                escape(ct)
             ));
         }
 
-        for (part, ct) in &self.overrides {
-            // Ensure leading /
-            let part_name = if part.starts_with('/') {
-                part.clone()
-            } else {
-                format!("/{}", part)
-            };
+        for (part, ct) in self.overrides.values() {
             xml.push_str(&format!(
-                r#"<Override PartName="{}" ContentType="{}"/>"#,
-                part_name, ct
+                r#"<Override PartName="/{}" ContentType="{}"/>"#,
+                escape(part),
+                escape(ct)
             ));
         }
 
@@ -328,33 +314,31 @@ impl ContentTypes {
     /// Add a default content type mapping.
     pub fn add_default(&mut self, extension: &str, content_type: &str) {
         self.defaults
-            .insert(extension.to_string(), content_type.to_string());
+            .insert(extension.to_ascii_lowercase(), content_type.to_string());
     }
 
     /// Add an override content type mapping.
     pub fn add_override(&mut self, part_name: &str, content_type: &str) {
-        let normalized = part_name.strip_prefix('/').unwrap_or(part_name);
-        self.overrides
-            .insert(normalized.to_string(), content_type.to_string());
+        let name = part_name.strip_prefix('/').unwrap_or(part_name);
+        self.overrides.insert(
+            part_key(part_name),
+            (name.to_string(), content_type.to_string()),
+        );
     }
 
     /// Get the content type for a part.
     pub fn get(&self, part_name: &str) -> Option<&str> {
-        let normalized = part_name.strip_prefix('/').unwrap_or(part_name);
+        let key = part_key(part_name);
 
         // Check overrides first
-        if let Some(ct) = self.overrides.get(normalized) {
+        if let Some((_, ct)) = self.overrides.get(&key) {
             return Some(ct);
         }
 
         // Fall back to default by extension
-        if let Some(ext) = normalized.rsplit('.').next()
-            && let Some(ct) = self.defaults.get(ext)
-        {
-            return Some(ct);
-        }
-
-        None
+        self.defaults
+            .get(key.rsplit('.').next()?)
+            .map(String::as_str)
     }
 
     /// Iterate over default mappings.
@@ -364,7 +348,9 @@ impl ContentTypes {
 
     /// Iterate over override mappings.
     pub fn overrides(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.overrides.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+        self.overrides
+            .values()
+            .map(|(name, ct)| (name.as_str(), ct.as_str()))
     }
 }
 
@@ -427,23 +413,23 @@ pub mod content_type {
 /// and relative forms are resolved against the source part's directory with
 /// `.` and `..` segments normalized. `source` is the source part's own entry
 /// name; pass `""` for the package root (`_rels/.rels` targets).
+///
+/// A `..` past the root stays at the root (RFC 3986 §5.2.4), so no target leads
+/// out of the package. A backslash is a slash, as in [`part_key`].
 pub fn resolve_part_path(source: &str, target: &str) -> String {
-    let joined = if let Some(abs) = target.strip_prefix('/') {
-        abs.to_string()
-    } else {
-        match source.rfind('/') {
-            Some(i) => format!("{}/{}", &source[..i], target),
-            None => target.to_string(),
-        }
+    let slashes = ['/', '\\'];
+    let folder = match source.rfind(slashes) {
+        Some(end) if !target.starts_with(slashes) => &source[..end],
+        _ => "",
     };
     let mut parts: Vec<&str> = Vec::new();
-    for seg in joined.split('/') {
-        match seg {
+    for segment in folder.split(slashes).chain(target.split(slashes)) {
+        match segment {
             ".." => {
                 parts.pop();
             }
             "." | "" => {}
-            s => parts.push(s),
+            name => parts.push(name),
         }
     }
     parts.join("/")
@@ -530,6 +516,99 @@ mod tests {
         assert_eq!(doc_rel.target, "word/document.xml");
     }
 
+    fn zip_of(parts: &[(&str, &str)]) -> Package<Cursor<Vec<u8>>> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, text) in parts {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        Package::open(zip.finish().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_part_is_found_in_another_case_and_behind_backslashes() {
+        let mut pkg = zip_of(&[
+            (
+                "[content_types].xml",
+                r#"<Types><Override PartName="/XL/Workbook.xml" ContentType="book"/><Default Extension="XML" ContentType="xml"/></Types>"#,
+            ),
+            (
+                "_rels\\.rels",
+                r#"<Relationships><Relationship Id="a" Type="t" Target="xl/workbook.xml"/></Relationships>"#,
+            ),
+            ("xl\\workbook.xml", "book"),
+        ]);
+        let rels = pkg.read_relationships().unwrap();
+        let target = &rels.get("a").unwrap().target;
+        assert!(pkg.has_part(target));
+        assert_eq!(pkg.read_part_string(target).unwrap(), "book");
+        assert_eq!(pkg.content_type(target), Some("book"));
+        assert_eq!(pkg.content_type("a.xml"), Some("xml"));
+        assert!(!pkg.has_part("xl/workbook.xm"));
+    }
+
+    #[test]
+    fn xml_in_another_encoding_is_read_and_copied_as_it_is() {
+        let types = "<Types/>".encode_utf16().flat_map(u16::to_le_bytes);
+        let types: Vec<u8> = [0xFF, 0xFE].into_iter().chain(types).collect();
+        let latin = b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>\xE9</a>";
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in [(CONTENT_TYPES, &types[..]), ("a.xml", latin)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        let mut pkg = Package::open(zip.finish().unwrap()).unwrap();
+        let part = pkg.read_part_string("a.xml").unwrap();
+        assert!(part.ends_with("<a>é</a>"), "{part}");
+
+        let mut writer = PackageWriter::new(Cursor::new(Vec::new()));
+        pkg.copy_to_writer(&mut writer, &HashMap::new()).unwrap();
+        let mut copy = Package::open(writer.finish().unwrap()).unwrap();
+        let mut copied = Vec::new();
+        copy.open_part("a.xml")
+            .unwrap()
+            .read_to_end(&mut copied)
+            .unwrap();
+        assert_eq!(copied, latin);
+    }
+
+    #[test]
+    fn of_two_names_for_one_part_the_first_is_read() {
+        let mut pkg = zip_of(&[
+            (CONTENT_TYPES, "<Types/>"),
+            ("xl/sheet1.xml", "first"),
+            ("xl/Sheet1.xml", "second"),
+            ("XL\\sheet1.xml", "third"),
+        ]);
+        for name in ["xl/sheet1.xml", "xl/Sheet1.xml", "XL\\sheet1.xml"] {
+            assert_eq!(pkg.read_part_string(name).unwrap(), "first", "{name}");
+        }
+        assert_eq!(
+            pkg.parts().collect::<Vec<_>>(),
+            [CONTENT_TYPES, "xl/sheet1.xml"]
+        );
+    }
+
+    #[test]
+    fn content_types_are_read_with_a_prefix_and_with_end_tags() {
+        let xml = r#"<c:Types xmlns:c="c"><c:Default Extension="png" ContentType="image/png"></c:Default><c:Override PartName="/a.xml" ContentType="a"/></c:Types>"#;
+        let types = ContentTypes::parse(xml.as_bytes()).unwrap();
+        assert_eq!(types.get("i.png"), Some("image/png"));
+        assert_eq!(types.get("a.xml"), Some("a"));
+    }
+
+    #[test]
+    fn the_name_of_a_part_can_have_a_reference() {
+        let xml = r#"<Types><Override PartName="/xl/R&amp;D&#46;xml" ContentType="a"/></Types>"#;
+        let types = ContentTypes::parse(xml.as_bytes()).unwrap();
+        let written = ContentTypes::parse(types.serialize().as_bytes()).unwrap();
+        for types in [types, written] {
+            assert_eq!(types.get("xl/R&D.xml"), Some("a"));
+        }
+    }
+
     #[test]
     fn test_content_types_roundtrip() {
         let mut ct = ContentTypes::new();
@@ -585,6 +664,22 @@ mod tests {
         assert_eq!(
             resolve_part_path("", "/word/../word/document.xml"),
             "word/document.xml"
+        );
+        assert_eq!(
+            resolve_part_path("", "../../word/document.xml"),
+            "word/document.xml"
+        );
+    }
+
+    #[test]
+    fn a_backslash_in_a_target_is_a_slash() {
+        assert_eq!(
+            resolve_part_path("word/document.xml", "..\\customXml\\item1.xml"),
+            "customXml/item1.xml"
+        );
+        assert_eq!(
+            resolve_part_path("word\\document.xml", "\\word\\media\\i.png"),
+            "word/media/i.png"
         );
     }
 }

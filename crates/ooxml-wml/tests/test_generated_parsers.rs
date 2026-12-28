@@ -503,3 +503,58 @@ fn test_unknown_children_empty_element() {
     assert_eq!(rpr.extra_children.len(), 1);
     assert_eq!(rpr.extra_children[0].position, 1);
 }
+
+// ─── Files that lack something the schema requires ───
+
+#[test]
+fn a_page_without_one_margin_keeps_the_others() {
+    let section = r#"<w:sectPr><w:headerReference w:type="odd" r:id="rId1"/><w:pgMar w:top="720" w:left="360"/></w:sectPr>"#;
+    let section: SectionProperties = parse_from_xml(section).unwrap();
+    let margins = section.pg_mar.unwrap();
+    assert_eq!(
+        (
+            margins.top.as_str(),
+            margins.left.as_str(),
+            margins.gutter.as_str()
+        ),
+        ("720", "360", "")
+    );
+    assert_eq!(section.header_footer_refs.len(), 1);
+}
+
+#[test]
+fn a_property_without_its_value_is_left_out_alone() {
+    let run: RunProperties =
+        parse_from_xml(r#"<w:rPr><w:b/><w:sz/><w:color/><w:i/></w:rPr>"#).unwrap();
+    assert!(run.size.is_none() && run.color.is_none());
+    assert!(run.bold.is_some() && run.italic.is_some());
+}
+
+#[test]
+fn a_table_without_properties_and_grid_is_read() {
+    let table = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl>";
+    let table: Table = parse_from_xml(table).unwrap();
+    assert_eq!(table.rows.len(), 1);
+}
+
+#[test]
+fn references_are_read_in_text_and_in_attributes() {
+    let run: Run = parse_from_xml("<w:r><w:t>5 &#8364;</w:t></w:r>").unwrap();
+    let RunContent::T(text) = &run.run_content[0] else {
+        panic!("a text")
+    };
+    assert_eq!(text.text.as_deref(), Some("5 €"));
+    let level: CTLevelText = parse_from_xml(r#"<w:lvlText w:val="&#8226; &amp;"/>"#).unwrap();
+    assert_eq!(level.value.as_deref(), Some("• &"));
+}
+
+/// XML 1.0 section 2.7: what stands in CDATA is text, and nothing in it is markup.
+#[test]
+fn cdata_is_text() {
+    let run = "<w:r><w:t>a <![CDATA[<b> &amp; ]]>&amp; c</w:t></w:r>";
+    let run: Run = parse_from_xml(run).unwrap();
+    let RunContent::T(text) = &run.run_content[0] else {
+        panic!("a text")
+    };
+    assert_eq!(text.text.as_deref(), Some("a <b> &amp; & c"));
+}

@@ -68,7 +68,9 @@ impl From<crate::generated_parsers::ParseError> for Error {
             crate::generated_parsers::ParseError::Xml(x) => Error::Xml(x),
             crate::generated_parsers::ParseError::RawXml(r) => Error::RawXml(r),
             crate::generated_parsers::ParseError::UnexpectedElement(msg) => Error::Invalid(msg),
-            crate::generated_parsers::ParseError::MissingAttribute(msg) => Error::Invalid(msg),
+            crate::generated_parsers::ParseError::MissingAttribute(name) => {
+                Error::Invalid(name.into())
+            }
             crate::generated_parsers::ParseError::InvalidValue(msg) => Error::Invalid(msg),
         }
     }

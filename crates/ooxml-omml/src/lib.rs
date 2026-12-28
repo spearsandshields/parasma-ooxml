@@ -37,8 +37,10 @@ pub mod math;
 
 pub use error::{Error, Result};
 pub use math::{
-    Accent, Bar, BorderBox, Delimiter, EquationArray, Fraction, FractionType, Function, GroupChar,
-    Limit, LimitLocation, MathBox, MathElement, MathRun, MathRunProperties, MathScript, MathStyle,
-    MathZone, Matrix, Nary, Phantom, PreScript, Radical, Script, SubSuperscript, VerticalPosition,
+    Accent, ArrayProperties, Bar, BaseAlign, BorderBox, BoxProperties, ColumnAlign, Delimiter,
+    DelimiterShape, EquationArray, Fraction, FractionType, Function, GroupChar, Limit,
+    LimitLocation, ManualBreak, MathBox, MathElement, MathRun, MathRunProperties, MathScript,
+    MathStyle, MathZone, Matrix, MatrixColumns, MatrixProperties, Nary, Phantom, PreScript,
+    Radical, Script, Spacing, SpacingRule, SubSuperscript, VerticalPosition, WordProperties,
     parse_math_zone, parse_math_zone_from_reader, serialize_math_zone,
 };

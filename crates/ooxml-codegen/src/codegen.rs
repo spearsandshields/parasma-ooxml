@@ -221,7 +221,7 @@ pub fn generate(schema: &Schema, config: &CodegenConfig) -> String {
     g.run()
 }
 
-struct Generator<'a> {
+pub(crate) struct Generator<'a> {
     schema: &'a Schema,
     config: &'a CodegenConfig,
     output: String,
@@ -232,7 +232,7 @@ struct Generator<'a> {
 }
 
 impl<'a> Generator<'a> {
-    fn new(schema: &'a Schema, config: &'a CodegenConfig) -> Self {
+    pub(crate) fn new(schema: &'a Schema, config: &'a CodegenConfig) -> Self {
         let definitions: HashMap<&str, &Pattern> = schema
             .definitions
             .iter()
@@ -783,12 +783,7 @@ impl<'a> Generator<'a> {
                 writeln!(code, "pub struct {};", rust_name).unwrap();
             }
         } else {
-            // Derive Default when all fields are optional, vec, or EG content (which we
-            // always wrap in Option<> or Vec<>, making them defaultable).
-            let all_defaultable = fields
-                .iter()
-                .all(|f| f.is_optional || f.is_vec || self.is_eg_content_field(f));
-            if all_defaultable {
+            if self.all_have_default(&fields) {
                 writeln!(
                     code,
                     "#[derive(Debug, Clone, Default, Serialize, Deserialize)]"
@@ -920,6 +915,35 @@ impl<'a> Generator<'a> {
         }
 
         Some(code)
+    }
+
+    /// Whether a struct with these fields derives `Default`: each is optional, a
+    /// `Vec`, element content (which is always in an `Option` or a `Vec`), or has a
+    /// type with a default.
+    fn all_have_default(&self, fields: &[Field]) -> bool {
+        fields.iter().all(|f| {
+            f.is_optional || f.is_vec || self.is_eg_content_field(f) || self.has_default(&f.pattern)
+        })
+    }
+
+    /// Whether the Rust type of `pattern` has a default: text and numbers do, an
+    /// enum does not. Of a type from another crate it is not known.
+    pub(crate) fn has_default(&self, pattern: &Pattern) -> bool {
+        let Pattern::Ref(name) = pattern else {
+            return true;
+        };
+        match self.definitions.get(name.as_str()) {
+            None => !name.contains("_ST_") && self.resolve_cross_crate_type(name).is_none(),
+            Some(Pattern::Element { pattern, .. }) => self.has_default(pattern),
+            Some(def) if name.contains("_ST_") || self.is_simple_type(def) => match def {
+                Pattern::Choice(values) => !values
+                    .iter()
+                    .any(|value| matches!(value, Pattern::StringLiteral(_))),
+                def => self.has_default(def),
+            },
+            Some(def) if name.contains("_EG_") && self.is_element_choice(def) => false,
+            Some(def) => self.all_have_default(&self.extract_fields(def)),
+        }
     }
 
     fn extract_fields(&self, pattern: &Pattern) -> Vec<Field> {

@@ -2242,6 +2242,8 @@ pub type CellSpans = String;
 pub enum CellType {
     #[serde(rename = "b")]
     Boolean,
+    #[serde(rename = "d")]
+    D,
     #[serde(rename = "n")]
     Number,
     #[serde(rename = "e")]
@@ -2258,6 +2260,7 @@ impl std::fmt::Display for CellType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Boolean => write!(f, "b"),
+            Self::D => write!(f, "d"),
             Self::Number => write!(f, "n"),
             Self::Error => write!(f, "e"),
             Self::SharedString => write!(f, "s"),
@@ -2273,6 +2276,7 @@ impl std::str::FromStr for CellType {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "b" => Ok(Self::Boolean),
+            "d" => Ok(Self::D),
             "n" => Ok(Self::Number),
             "e" => Ok(Self::Error),
             "s" => Ok(Self::SharedString),
@@ -4427,7 +4431,7 @@ pub struct AutoFilter {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "filterColumn")]
 pub struct FilterColumn {
     #[cfg(feature = "sml-filtering")]
@@ -4582,7 +4586,7 @@ pub struct CustomFilter {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Top10Filter {
     #[serde(rename = "@top")]
     #[serde(
@@ -4674,7 +4678,7 @@ pub struct DynamicFilter {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "sortState")]
 pub struct SortState {
     #[serde(rename = "@columnSort")]
@@ -4716,7 +4720,7 @@ pub struct SortState {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "sortCondition")]
 pub struct SortCondition {
     #[serde(rename = "@descending")]
@@ -4782,7 +4786,7 @@ pub struct DateGroupItem {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTXStringElement {
     #[serde(rename = "@v")]
     pub value: XmlString,
@@ -4882,7 +4886,7 @@ pub struct CalcChain {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CalcCell {
     #[serde(rename = "@_any")]
     pub _any: CellRef,
@@ -4933,7 +4937,7 @@ pub struct CalcCell {
 
 pub type SmlComments = Box<Comments>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "comments")]
 pub struct Comments {
     #[serde(rename = "authors")]
@@ -4976,7 +4980,7 @@ pub struct CommentList {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "comment")]
 pub struct Comment {
     #[cfg(feature = "sml-comments")]
@@ -5013,7 +5017,7 @@ pub struct Comment {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCommentPr {
     #[serde(rename = "@locked")]
     #[serde(
@@ -5105,7 +5109,7 @@ pub struct CTCommentPr {
 
 pub type SmlMapInfo = Box<MapInfo>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MapInfo {
     #[serde(rename = "@SelectionNamespaces")]
     pub selection_namespaces: String,
@@ -5140,7 +5144,7 @@ pub struct XmlSchema {
 
 pub type SchemaAnyElement = String;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct XmlMap {
     #[serde(rename = "@ID")]
     pub i_d: u32,
@@ -5182,7 +5186,7 @@ pub struct XmlMap {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DataBinding {
     #[serde(rename = "@DataBindingName")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5227,7 +5231,7 @@ pub struct Connections {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Connection {
     #[serde(rename = "@id")]
     pub id: u32,
@@ -5351,7 +5355,7 @@ pub struct Connection {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DatabaseProperties {
     #[serde(rename = "@connection")]
     pub connection: XmlString,
@@ -5938,7 +5942,7 @@ pub struct CacheFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CacheField {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -6073,7 +6077,7 @@ pub struct WorksheetSource {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Consolidation {
     #[serde(rename = "@autoPage")]
     #[serde(
@@ -6145,7 +6149,7 @@ pub struct CTPCDSCPage {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPageItem {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -6406,7 +6410,7 @@ pub struct CTMissing {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTNumber {
     #[serde(rename = "@v")]
     pub value: f64,
@@ -6487,7 +6491,7 @@ pub struct CTNumber {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTBoolean {
     #[serde(rename = "@v")]
     #[serde(with = "ooxml_xml::ooxml_bool_required")]
@@ -6529,7 +6533,7 @@ pub struct CTBoolean {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTError {
     #[serde(rename = "@v")]
     pub value: XmlString,
@@ -6610,7 +6614,7 @@ pub struct CTError {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTString {
     #[serde(rename = "@v")]
     pub value: XmlString,
@@ -6691,7 +6695,7 @@ pub struct CTString {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDateTime {
     #[serde(rename = "@v")]
     pub value: String,
@@ -6942,7 +6946,7 @@ pub struct CTPCDKPIs {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPCDKPI {
     #[serde(rename = "@uniqueName")]
     pub unique_name: XmlString,
@@ -7006,7 +7010,7 @@ pub struct CTCacheHierarchies {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCacheHierarchy {
     #[serde(rename = "@uniqueName")]
     pub unique_name: XmlString,
@@ -7157,7 +7161,7 @@ pub struct CTFieldsUsage {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFieldUsage {
     #[serde(rename = "@x")]
     pub x: i32,
@@ -7192,7 +7196,7 @@ pub struct CTGroupLevels {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGroupLevel {
     #[serde(rename = "@uniqueName")]
     pub unique_name: XmlString,
@@ -7254,7 +7258,7 @@ pub struct CTGroups {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTLevelGroup {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -7306,7 +7310,7 @@ pub struct CTGroupMembers {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTGroupMember {
     #[serde(rename = "@uniqueName")]
     pub unique_name: XmlString,
@@ -7442,7 +7446,7 @@ pub struct CTTuples {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTTuple {
     #[serde(rename = "@fld")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7483,7 +7487,7 @@ pub struct CTSets {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSet {
     #[serde(rename = "@count")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7544,7 +7548,7 @@ pub struct CTQueryCache {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTQuery {
     #[serde(rename = "@mdx")]
     pub mdx: XmlString,
@@ -7587,7 +7591,7 @@ pub struct CTCalculatedItems {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCalculatedItem {
     #[serde(rename = "@field")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7636,7 +7640,7 @@ pub struct CTCalculatedMembers {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCalculatedMember {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -7678,7 +7682,7 @@ pub struct CTCalculatedMember {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPivotTableDefinition {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -8137,7 +8141,7 @@ pub struct CTPivotTableDefinition {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PivotLocation {
     #[serde(rename = "@ref")]
     pub reference: Reference,
@@ -8635,7 +8639,7 @@ pub struct PageFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PageField {
     #[serde(rename = "@fld")]
     pub fld: i32,
@@ -8690,7 +8694,7 @@ pub struct DataFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DataField {
     #[serde(rename = "@name")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8859,7 +8863,7 @@ pub struct ColFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTField {
     #[serde(rename = "@x")]
     pub x: i32,
@@ -8894,7 +8898,7 @@ pub struct CTFormats {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFormat {
     #[serde(rename = "@action")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8943,7 +8947,7 @@ pub struct CTConditionalFormats {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTConditionalFormat {
     #[serde(rename = "@scope")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9016,7 +9020,7 @@ pub struct CTChartFormats {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTChartFormat {
     #[serde(rename = "@chart")]
     pub chart: u32,
@@ -9209,7 +9213,7 @@ pub struct CTColHierarchiesUsage {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTHierarchyUsage {
     #[serde(rename = "@hierarchyUsage")]
     pub hierarchy_usage: i32,
@@ -9244,7 +9248,7 @@ pub struct CTMemberProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMemberProperty {
     #[serde(rename = "@name")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9318,7 +9322,7 @@ pub struct CTMembers {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMember {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -9353,7 +9357,7 @@ pub struct CTDimensions {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPivotDimension {
     #[serde(rename = "@measure")]
     #[serde(
@@ -9421,7 +9425,7 @@ pub struct CTMeasureDimensionMaps {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMeasureGroup {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -9816,7 +9820,7 @@ pub struct CTPivotAreaReference {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTIndex {
     #[serde(rename = "@v")]
     pub value: u32,
@@ -9831,7 +9835,7 @@ pub struct CTIndex {
 
 pub type SmlQueryTable = Box<QueryTable>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QueryTable {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -9989,7 +9993,7 @@ pub struct QueryTable {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QueryTableRefresh {
     #[serde(rename = "@preserveSortFilterLayout")]
     #[serde(
@@ -10071,7 +10075,7 @@ pub struct QueryTableDeletedFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDeletedField {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -10106,7 +10110,7 @@ pub struct QueryTableFields {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QueryTableField {
     #[serde(rename = "@id")]
     pub id: u32,
@@ -10192,7 +10196,7 @@ pub struct SharedStrings {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhoneticRun {
     #[serde(rename = "@sb")]
     pub sb: u32,
@@ -10214,7 +10218,7 @@ pub struct PhoneticRun {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "r")]
 pub struct RichTextElement {
     #[serde(rename = "rPr")]
@@ -10306,7 +10310,7 @@ pub struct RichString {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PhoneticProperties {
     #[serde(rename = "@fontId")]
     pub font_id: STFontId,
@@ -10329,7 +10333,7 @@ pub type SmlHeaders = Box<RevisionHeaders>;
 
 pub type SmlRevisions = Box<Revisions>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionHeaders {
     #[serde(rename = "@guid")]
     pub guid: Guid,
@@ -10420,7 +10424,7 @@ pub struct Revisions {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SmlAGRevData {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10447,7 +10451,7 @@ pub struct SmlAGRevData {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionHeader {
     #[serde(rename = "@guid")]
     pub guid: Guid,
@@ -10509,7 +10513,7 @@ pub struct CTSheetIdMap {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTSheetId {
     #[serde(rename = "@val")]
     pub value: u32,
@@ -10544,7 +10548,7 @@ pub struct ReviewedRevisions {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Reviewed {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10665,7 +10669,7 @@ pub struct RevisionRowColumn {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionMove {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10716,7 +10720,7 @@ pub struct RevisionCustomView {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionSheetRename {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10757,7 +10761,7 @@ pub struct RevisionSheetRename {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionInsertSheet {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10790,7 +10794,7 @@ pub struct RevisionInsertSheet {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionCellChange {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -10901,7 +10905,7 @@ pub struct RevisionCellChange {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionFormatting {
     #[serde(rename = "@sheetId")]
     pub sheet_id: u32,
@@ -10947,7 +10951,7 @@ pub struct RevisionFormatting {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionAutoFormatting {
     #[serde(rename = "@sheetId")]
     pub sheet_id: u32,
@@ -11007,7 +11011,7 @@ pub struct RevisionAutoFormatting {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionComment {
     #[serde(rename = "@sheetId")]
     pub sheet_id: u32,
@@ -11063,7 +11067,7 @@ pub struct RevisionComment {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionDefinedName {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -11186,7 +11190,7 @@ pub struct RevisionDefinedName {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionConflict {
     #[serde(rename = "@rId")]
     pub r_id: u32,
@@ -11216,7 +11220,7 @@ pub struct RevisionConflict {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RevisionQueryTableField {
     #[serde(rename = "@sheetId")]
     pub sheet_id: u32,
@@ -11257,7 +11261,7 @@ pub struct Users {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SharedUser {
     #[serde(rename = "@guid")]
     pub guid: Guid,
@@ -11290,7 +11294,7 @@ pub type SmlChartsheet = Box<Chartsheet>;
 
 pub type SmlDialogsheet = Box<CTDialogsheet>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMacrosheet {
     #[serde(rename = "sheetPr")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11436,7 +11440,7 @@ pub struct CTDialogsheet {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "worksheet")]
 pub struct Worksheet {
     #[cfg(feature = "sml-styling")]
@@ -11628,7 +11632,7 @@ pub struct SheetCalcProperties {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "sheetFormatPr")]
 pub struct SheetFormat {
     #[serde(rename = "@baseColWidth")]
@@ -11695,7 +11699,7 @@ pub struct Columns {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "col")]
 pub struct Column {
     #[cfg(feature = "sml-styling")]
@@ -12010,7 +12014,7 @@ pub struct SheetProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "dimension")]
 pub struct SheetDimension {
     #[serde(rename = "@ref")]
@@ -12040,7 +12044,7 @@ pub struct SheetViews {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "sheetView")]
 pub struct SheetView {
     #[cfg(feature = "sml-protection")]
@@ -12217,7 +12221,7 @@ pub struct Pane {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPivotSelection {
     #[serde(rename = "@pane")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12571,7 +12575,7 @@ pub struct MergedCells {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "mergeCell")]
 pub struct MergedCell {
     #[serde(rename = "@ref")]
@@ -12597,7 +12601,7 @@ pub struct SmartTags {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CellSmartTags {
     #[serde(rename = "@r")]
     pub reference: CellRef,
@@ -12618,7 +12622,7 @@ pub struct CellSmartTags {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CellSmartTag {
     #[serde(rename = "@type")]
     pub r#type: u32,
@@ -12653,7 +12657,7 @@ pub struct CellSmartTag {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCellSmartTagPr {
     #[serde(rename = "@key")]
     pub key: XmlString,
@@ -12668,7 +12672,7 @@ pub struct CTCellSmartTagPr {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Drawing {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -12681,7 +12685,7 @@ pub struct Drawing {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LegacyDrawing {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -12694,7 +12698,7 @@ pub struct LegacyDrawing {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DrawingHeaderFooter {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -12773,7 +12777,7 @@ pub struct CustomSheetViews {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomSheetView {
     #[serde(rename = "@guid")]
     pub guid: Guid,
@@ -12970,7 +12974,7 @@ pub struct DataValidations {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "dataValidation")]
 pub struct DataValidation {
     #[cfg(feature = "sml-validation")]
@@ -13099,7 +13103,7 @@ pub struct ConditionalFormatting {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "cfRule")]
 pub struct ConditionalRule {
     #[cfg(feature = "sml-styling")]
@@ -13220,7 +13224,7 @@ pub struct Hyperlinks {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "hyperlink")]
 pub struct Hyperlink {
     #[cfg(feature = "sml-hyperlinks")]
@@ -13361,7 +13365,7 @@ pub struct ColorScale {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "dataBar")]
 pub struct DataBar {
     #[cfg(feature = "sml-styling")]
@@ -13485,7 +13489,7 @@ pub struct ConditionalFormatValue {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "pageMargins")]
 pub struct PageMargins {
     #[cfg(feature = "sml-layout")]
@@ -13918,7 +13922,7 @@ pub struct ProtectedRanges {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "protectedRange")]
 pub struct ProtectedRange {
     #[serde(rename = "@password")]
@@ -13952,7 +13956,7 @@ pub struct ProtectedRange {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Scenario {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -13996,7 +14000,7 @@ pub struct Scenario {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InputCells {
     #[serde(rename = "@r")]
     pub reference: CellRef,
@@ -14040,7 +14044,7 @@ pub struct CellWatches {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CellWatch {
     #[serde(rename = "@r")]
     pub reference: CellRef,
@@ -14053,7 +14057,7 @@ pub struct CellWatch {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Chartsheet {
     #[serde(rename = "sheetPr")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14146,7 +14150,7 @@ pub struct ChartsheetViews {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChartsheetView {
     #[serde(rename = "@tabSelected")]
     #[serde(
@@ -14302,7 +14306,7 @@ pub struct CustomChartsheetViews {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomChartsheetView {
     #[serde(rename = "@guid")]
     pub guid: Guid,
@@ -14354,7 +14358,7 @@ pub struct CTCustomProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTCustomProperty {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -14381,7 +14385,7 @@ pub struct OleObjects {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OleObject {
     #[serde(rename = "@progId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14424,7 +14428,7 @@ pub struct OleObject {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ObjectProperties {
     #[serde(rename = "@locked")]
     #[serde(
@@ -14583,7 +14587,7 @@ pub struct Controls {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Control {
     #[serde(rename = "@shapeId")]
     pub shape_id: u32,
@@ -14609,7 +14613,7 @@ pub struct Control {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTControlPr {
     #[serde(rename = "@locked")]
     #[serde(
@@ -14723,7 +14727,7 @@ pub struct IgnoredErrors {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IgnoredError {
     #[serde(rename = "@sqref")]
     pub square_reference: SquareRef,
@@ -14822,7 +14826,7 @@ pub struct TableParts {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "tablePart")]
 pub struct TablePart {
     #[serde(rename = "@r:id")]
@@ -14890,7 +14894,7 @@ pub struct MetadataTypes {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetadataType {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -15121,7 +15125,7 @@ pub struct MetadataBlock {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetadataRecord {
     #[serde(rename = "@t")]
     pub cell_type: u32,
@@ -15136,7 +15140,7 @@ pub struct MetadataRecord {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTFutureMetadata {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -15294,7 +15298,7 @@ pub struct CTMdxTuple {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMdxSet {
     #[serde(rename = "@ns")]
     pub ns: u32,
@@ -15321,7 +15325,7 @@ pub struct CTMdxSet {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMdxMemeberProp {
     #[serde(rename = "@n")]
     pub n: u32,
@@ -15353,7 +15357,7 @@ pub struct CTMdxKPI {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTMetadataStringIndex {
     #[serde(rename = "@x")]
     pub x: u32,
@@ -15409,7 +15413,7 @@ pub struct SingleXmlCells {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SingleXmlCell {
     #[serde(rename = "@id")]
     pub id: u32,
@@ -15436,7 +15440,7 @@ pub struct SingleXmlCell {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct XmlCellProperties {
     #[serde(rename = "@id")]
     pub id: u32,
@@ -15462,7 +15466,7 @@ pub struct XmlCellProperties {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct XmlProperties {
     #[serde(rename = "@mapId")]
     pub map_id: u32,
@@ -15916,7 +15920,7 @@ pub struct GradientFill {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "stop")]
 pub struct GradientStop {
     #[serde(rename = "@position")]
@@ -15960,7 +15964,7 @@ pub struct NumberFormats {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "numFmt")]
 pub struct NumberFormat {
     #[cfg(feature = "sml-styling")]
@@ -16160,7 +16164,7 @@ pub struct CellStyles {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "cellStyle")]
 pub struct CellStyle {
     #[serde(rename = "@name")]
@@ -16343,7 +16347,7 @@ pub struct TableStyles {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TableStyle {
     #[serde(rename = "@name")]
     pub name: String,
@@ -16418,7 +16422,7 @@ pub struct BooleanProperty {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FontSize {
     #[serde(rename = "@val")]
     pub value: f64,
@@ -16431,7 +16435,7 @@ pub struct FontSize {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IntProperty {
     #[serde(rename = "@val")]
     pub value: i32,
@@ -16444,7 +16448,7 @@ pub struct IntProperty {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FontName {
     #[serde(rename = "@val")]
     pub value: XmlString,
@@ -16567,7 +16571,7 @@ pub struct Font {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FontFamily {
     #[serde(rename = "@val")]
     pub value: STFontFamily,
@@ -16659,7 +16663,7 @@ pub struct ExternalLink {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExternalBook {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -16724,7 +16728,7 @@ pub struct CTExternalDefinedNames {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTExternalDefinedName {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -16755,7 +16759,7 @@ pub struct ExternalSheetDataSet {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExternalSheetData {
     #[serde(rename = "@sheetId")]
     pub sheet_id: u32,
@@ -16783,7 +16787,7 @@ pub struct ExternalSheetData {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExternalRow {
     #[serde(rename = "@r")]
     pub reference: u32,
@@ -16832,7 +16836,7 @@ pub struct ExternalCell {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DdeLink {
     #[serde(rename = "@ddeService")]
     pub dde_service: XmlString,
@@ -16935,7 +16939,7 @@ pub struct CTDdeValues {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTDdeValue {
     #[serde(rename = "@t")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16956,7 +16960,7 @@ pub struct CTDdeValue {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OleLink {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -16991,7 +16995,7 @@ pub struct OleItems {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OleItem {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -17027,7 +17031,7 @@ pub struct OleItem {
 
 pub type SmlTable = Box<Table>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "table")]
 pub struct Table {
     #[cfg(feature = "sml-tables")]
@@ -17229,7 +17233,7 @@ pub struct TableColumns {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "tableColumn")]
 pub struct TableColumn {
     #[serde(rename = "@id")]
@@ -17318,7 +17322,7 @@ pub struct TableFormula {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct XmlColumnProperties {
     #[serde(rename = "@mapId")]
     pub map_id: u32,
@@ -17388,7 +17392,7 @@ pub struct CTVolType {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTVolMain {
     #[serde(rename = "@first")]
     pub first: XmlString,
@@ -17409,7 +17413,7 @@ pub struct CTVolMain {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTVolTopic {
     #[serde(rename = "@t")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17436,7 +17440,7 @@ pub struct CTVolTopic {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTVolTopicRef {
     #[serde(rename = "@r")]
     pub reference: CellRef,
@@ -17453,7 +17457,7 @@ pub struct CTVolTopicRef {
 
 pub type SmlWorkbook = Box<Workbook>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "workbook")]
 pub struct Workbook {
     #[serde(rename = "@conformance")]
@@ -17685,7 +17689,7 @@ pub struct CustomWorkbookViews {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomWorkbookView {
     #[serde(rename = "@name")]
     pub name: XmlString,
@@ -17836,7 +17840,7 @@ pub struct Sheets {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "sheet")]
 pub struct Sheet {
     #[serde(rename = "@name")]
@@ -18177,7 +18181,7 @@ pub struct DefinedNames {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "definedName")]
 pub struct DefinedName {
     #[serde(rename = "$text")]
@@ -18288,7 +18292,7 @@ pub struct ExternalReferences {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExternalReference {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -18301,7 +18305,7 @@ pub struct ExternalReference {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SheetBackgroundPicture {
     #[serde(rename = "@r:id")]
     pub id: STRelationshipId,
@@ -18326,7 +18330,7 @@ pub struct PivotCaches {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTPivotCache {
     #[serde(rename = "@cacheId")]
     pub cache_id: u32,
@@ -18377,7 +18381,7 @@ pub struct FileSharing {
     pub extra_attrs: std::collections::HashMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTOleSize {
     #[serde(rename = "@ref")]
     pub reference: Reference,
@@ -18575,7 +18579,7 @@ pub struct CTWebPublishObjects {
     pub extra_children: Vec<ooxml_xml::PositionedNode>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CTWebPublishObject {
     #[serde(rename = "@id")]
     pub id: u32,
